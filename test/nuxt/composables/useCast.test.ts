@@ -151,15 +151,14 @@ describe('useCast — readiness', () => {
 describe('useCast — casting', () => {
   it('starts a session, loads the media and mirrors the receiver into the store', async () => {
     const playback = usePlaybackStore();
-    playback.setLocalReady(A);
-    playback.updateLocal({ position: 42 });
+    playback.position = 42;
 
     expect(await useCast().castMedia('https://example.org/a.mp4', A, 'https://example.org/a.vtt')).toBe(true);
 
     const request = sdk.loadMedia.mock.calls[0]![0] as { currentTime: number; media: { customData: unknown } };
     expect(request.currentTime).toBe(42);
     expect(request.media.customData).toEqual({ videoKey: 'vid-A' });
-    expect(playback.cast).toEqual({ kind: 'active', videoKey: 'vid-A', position: 30, duration: 100, paused: false });
+    expect(playback.cast).toEqual({ videoKey: 'vid-A', loading: false, position: 30, duration: 100, paused: false });
     expect(useCast().captionsEnabled.value).toBe(true);
     // The receiver reported 0:30 for a load that asked for 0:42
     expect(sdk.seek).toHaveBeenCalledTimes(1);
@@ -177,12 +176,12 @@ describe('useCast — casting', () => {
 
     const done = useCast().castMedia('https://example.org/a.mp4', A);
     expect(useCast().isAwaitingDevice.value).toBe(true);
-    expect(playback.cast.kind).toBe('idle');
+    expect(playback.cast).toBeNull();
 
     pick();
     await done;
     expect(useCast().isAwaitingDevice.value).toBe(false);
-    expect(playback.isCastingVideo(A)).toBe(true);
+    expect(playback.cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
   it('treats a dismissed picker as a non-event', async () => {
@@ -191,7 +190,7 @@ describe('useCast — casting', () => {
 
     expect(await useCast().castMedia('https://example.org/a.mp4', A)).toBe(false);
     expect(useCast().castError.value).toBeNull();
-    expect(playback.cast.kind).toBe('idle');
+    expect(playback.cast).toBeNull();
   });
 
   it('surfaces a failed session start', async () => {
@@ -209,7 +208,7 @@ describe('useCast — casting', () => {
     sdk.start('SESSION_RESUMED');
 
     expect(await done).toBe(true);
-    expect(usePlaybackStore().isCastingVideo(A)).toBe(true);
+    expect(usePlaybackStore().cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
   it('falls back to the video still on the receiver when a second load fails', async () => {
@@ -219,7 +218,7 @@ describe('useCast — casting', () => {
 
     expect(await useCast().castMedia('https://example.org/b.mp4', B)).toBe(false);
     expect(useCast().castError.value).toBe('load_failed');
-    expect(playback.isCastingVideo(A)).toBe(true);
+    expect(playback.cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
   it('goes idle when the session ends', async () => {
@@ -227,8 +226,7 @@ describe('useCast — casting', () => {
     await useCast().castMedia('https://example.org/a.mp4', A);
 
     useCast().stopCasting();
-    expect(playback.cast.kind).toBe('idle');
-    expect(playback.lastCastPosition).toBe(30);
+    expect(playback.cast).toBeNull();
   });
 });
 
@@ -238,10 +236,10 @@ describe('useCast — stopping', () => {
     sdk.loadMedia.mockImplementation(() => new Promise(() => {}));
 
     useCast().castMedia('https://example.org/a.mp4', A);
-    await vi.waitFor(() => expect(playback.cast.kind).toBe('connecting'));
+    await vi.waitFor(() => expect(playback.cast?.loading).toBe(true));
 
     useCast().stopCasting();
-    expect(playback.cast.kind).toBe('idle');
+    expect(playback.cast).toBeNull();
   });
 });
 
@@ -249,7 +247,7 @@ describe('useCast — joining a running session', () => {
   it('asks the receiver for its status and adopts the media it reports', () => {
     const playback = usePlaybackStore();
     sdk.start('SESSION_RESUMED');
-    expect(playback.cast.kind).toBe('idle');
+    expect(playback.cast).toBeNull();
     expect(sdk.sendMessage).toHaveBeenCalledWith(
       'urn:x-cast:com.google.cast.media',
       expect.objectContaining({ type: 'GET_STATUS' }),
@@ -258,8 +256,7 @@ describe('useCast — joining a running session', () => {
     sdk.media = mediaOf('vid-B', { playerState: 'PAUSED', activeTrackIds: [] });
     sdk.onPlayerChange();
 
-    expect(playback.cast).toEqual({ kind: 'active', videoKey: 'vid-B', position: 30, duration: 100, paused: true });
-    expect(playback.isCastingVideo(B)).toBe(true);
+    expect(playback.cast).toEqual({ videoKey: 'vid-B', loading: false, position: 30, duration: 100, paused: true });
     expect(useCast().captionsEnabled.value).toBe(false);
     expect(useCast().castDeviceName.value).toBe('Living room');
   });

@@ -10,7 +10,7 @@ import type {
 /**
  * Google Cast Web Sender SDK wrapper, on the Default Media Receiver.
  *
- * The receiver is the single source of truth: the playback store's cast slice
+ * The receiver is the single source of truth: the playback store's `cast`
  * is recomputed from the session's media on every SDK event (`sync`). The only
  * state owned here is `loading`, which covers the gap between asking for a load
  * and the receiver reporting it. The video's identity travels in the media's
@@ -68,20 +68,19 @@ function sync(sessionEnded = false) {
   }
   const media = sessionEnded ? null : currentMedia();
   if (!media) {
-    if (playback.cast.kind !== 'idle') {
-      playback.castIdle();
-    }
+    playback.cast = null;
     return;
   }
   castTitle.value = media.media?.metadata?.title ?? '';
   hasCaptions.value = !!media.media?.tracks?.length;
   captionsEnabled.value = !!media.activeTrackIds?.length;
-  playback.setCastActive({
+  playback.cast = {
     videoKey: media.media?.customData?.videoKey ?? '',
+    loading: false,
     position: media.getEstimatedTime(),
     duration: media.media?.duration ?? 0,
     paused: media.playerState === 'PAUSED',
-  });
+  };
 }
 
 // A joined session only learns about its media from MEDIA_STATUS broadcasts,
@@ -237,10 +236,12 @@ async function castMedia(videoUrl: string, video: Video, subtitleUrl: string | n
   castLog('castMedia', { hasSession: !!context.getCurrentSession(), castState: context.getCastState() });
   try {
     const session = context.getCurrentSession() ?? await requestSession();
-    const startTime = playback.localPositionOf(video);
+    const videoKey = video.languageAgnosticNaturalKey;
+    // A recast of the video already on the receiver (another quality) continues from there
+    const startTime = playback.cast?.videoKey === videoKey ? playback.cast.position : playback.position;
     loading = true;
     castTitle.value = video.title;
-    playback.setCastConnecting(video.languageAgnosticNaturalKey, startTime);
+    playback.cast = { videoKey, loading: true, position: startTime, duration: 0, paused: false };
 
     await session.loadMedia(buildLoadRequest(videoUrl, video, subtitleUrl, startTime));
     castLog('media loaded');

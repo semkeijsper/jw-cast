@@ -91,7 +91,7 @@ app/
 │       └── GetNotifiedDialog.vue    # WhatsApp channel promo dialog
 ├── composables/                     # Stateful / lifecycle-bound logic
 │   ├── useCast.ts                   # Google Cast SDK wrapper (module-level shared refs)
-│   ├── usePlyrPlayer.ts             # Plyr lifecycle, race guard, position restore, control injection
+│   ├── usePlyrPlayer.ts             # Local Plyr player: build/destroy, in-place subtitle swap, control injection
 │   ├── useMediaItems.ts             # videoMedia/subtitleMedia state + language watchers
 │   └── useVideoRoute.ts             # Single owner of /:language/:videoId URL sync
 ├── plugins/
@@ -113,11 +113,10 @@ app/
 ├── stores/
 │   ├── language.ts                  # useLanguageStore — languages, locales, translations, t()
 │   ├── ui.ts                        # useUiStore — dialog flags, selectedVideo, openVideo()
-│   └── playback.ts                  # usePlaybackStore — cast + local transport state slices
+│   └── playback.ts                  # usePlaybackStore — what the receiver plays + the local position
 └── types/
     ├── index.ts                     # Domain: Language, Video, Category, MediaFile, SubtitleCue, …
     ├── search.ts                    # Search API response types
-    ├── playback.ts                  # CastState / LocalState discriminated unions
     └── cast.ts                      # Hand-written Cast SDK surface
 public/
 ├── 404.html                         # GitHub Pages SPA redirect trick
@@ -253,22 +252,14 @@ Persistence: `pinia-plugin-persistedstate` with **`key: 'app'` pinned** (the pre
 
 **`stores/playback.ts` — `usePlaybackStore`**
 
-Single owner of playback-session state, one slice per transport (`types/playback.ts` `CastState` / `LocalState` discriminated unions). Cast and local can be non-idle at the same time — the cast session is app-global and survives dialog close, while the local player is dialog-scoped — so they are two concurrent slices, not one exclusive union.
+Two plain refs, written directly (no mutations), nothing persisted:
 
-| Field / getter | Purpose |
+| Field | Purpose |
 |---|---|
-| `cast` | Cast slice (`idle` / `connecting` / `active`), written by `useCast` |
-| `local` | Local-player slice (`idle` / `loading` / `ready`), written by `usePlyrPlayer` |
-| `lastCastPosition` | Position retained across `castIdle` so the cast → local handoff resumes there |
-| `setCastConnecting` / `setCastActive` / `castIdle` | Cast-slice mutations (connecting seeds `lastCastPosition` so a failed load restores the local position; a cast that played to its end resets it to 0) |
-| `setLocalLoading` / `setLocalReady` / `updateLocal` / `localIdle` | Local-slice mutations |
-| `isCastTarget(v)` / `isCastingVideo(v)` / `localPositionOf(v)` / `positionFor(v)` | Identity-aware reads for a dialog's `selectedVideo` (`positionFor` is the transcript clock: cast position when casting, else local) |
+| `cast` | `CastPlayback \| null` — what the receiver is playing: `videoKey`, `loading`, `position`, `duration`, `paused`. Written only by `useCast`; `null` when nothing is cast. `loading` covers the gap between the load request and the receiver reporting the media |
+| `position` | Where the selected video is in the local player. Written by the player on `timeupdate`, reset to 0 when another video is selected, and set to the receiver's position when a cast of that video ends. It outlives the player, so it is also where the next player starts — that one value is the whole resume mechanism (reopen, audio-language switch, cast → local handoff) |
 
-Mutations are `set*` functions. Async work stays in components/composables, calling `utils/api.ts` helpers.
-
-**The cast slice is keyed, the local slice is not.** `CastState` carries a `videoKey` (`languageAgnosticNaturalKey`) rather than a `Video`, because the cast slice is rebuilt from what the receiver reports and a receiver can only hand back a key (see Chromecast). `LocalState` is dialog-scoped and keeps the real object. The identity-aware getters still take `Video | null`, so consumers never handle keys themselves.
-
-Nothing in this store is persisted.
+`cast` carries a `videoKey` (`languageAgnosticNaturalKey`) rather than a `Video`, because it is rebuilt from what the receiver reports and a receiver can only hand back a key (see Chromecast). `VideoDialog` compares it with `selectedVideo` to decide whether the cast is of the video it shows.
 
 ## UI Strings
 
@@ -320,8 +311,8 @@ Endpoints:
 
 `player/VideoDialog.vue` is a thin orchestrator; the moving parts live in composables:
 
-- `usePlyrPlayer(playerEl, source)` — Plyr init/destroy behind a load-id race guard, playback-position capture/restore across language switches (Plyr's `source` setter swaps the media element asynchronously — restore happens on Plyr's `ready` event), transcript-control injection into Plyr's control bar, fullscreen Escape capture. Drives the playback store's `local` slice. The player is destroyed on dialog close, and also while a cast is active (see Chromecast). On `smAndDown` the controls array omits the `volume` slider (keeping mute) so the seek bar has room.
-- `useMediaItems(onBeforeLanguageReload)` — fetches the audio-language and subtitle-language media items, refetches on video/language changes, exposes `captionUrl`/`subtitleUrl`.
+- `usePlyrPlayer(host, source)` — one rule: while there is a host element and a `source.media`, a Plyr instance plays it from `playback.position`; when either changes the instance is destroyed and, if both are still there, built again. `VideoDialog` passes `media` as `null` whenever nothing should play locally (dialog closed, media loading, video being cast), so the dialog has no player watchers of its own. The `<video>` is created by the composable inside a Vue-owned host `<div>`, because Plyr rewraps and replaces the element it is given. The one change that does **not** rebuild is a subtitle-language switch, which swaps the `<track>` on the live media (the e2e suite guards this). Also owns the injected transcript control, the fullscreen Escape capture and rotate-to-fullscreen. On `smAndDown` the controls array omits the `volume` slider (keeping mute) so the seek bar has room.
+- `useMediaItems()` — fetches the audio-language and subtitle-language media items, refetches on video/language changes, exposes `captionUrl`/`subtitleUrl`.
 
 Mobile ergonomics: the dialog auto-enters fullscreen when the device rotates to landscape while a video is playing (and exits on rotation back to portrait); the transcript panel has a full-screen expand toggle (`transcriptExpanded`) that hides the player row and the dialog toolbar so you can read along while casting.
 
@@ -329,7 +320,7 @@ Mobile ergonomics: the dialog auto-enters fullscreen when the device rotates to 
 
 `composables/useCast.ts` wraps the Google Cast Web Sender SDK (types in `types/cast.ts`) on the **Default Media Receiver** (`CC1AD845`, no app registration). State and functions are module-level singletons; `useCast()` just hands them out.
 
-**The receiver is the source of truth.** `sync()` runs on every SDK event (`RemotePlayerController` `ANY_CHANGE`, `SESSION_STATE_CHANGED`) and recomputes the store's `cast` slice from `getCurrentSession()?.getMediaSession()`: a media session means `active`, none means `idle`. The video's identity rides along in `MediaInfo.customData.videoKey`, and title, captions, position, duration and paused are read back off the media session. The only state `useCast` owns is `loading` — the gap between calling `loadMedia` and the receiver reporting it, during which the slice is `connecting` and `sync()` leaves it alone. Do not add mirrors of SDK state (connected flags, pending videos, persisted breadcrumbs); every one of those was a place for the app and the receiver to disagree.
+**The receiver is the source of truth.** `sync()` runs on every SDK event (`RemotePlayerController` `ANY_CHANGE`, `SESSION_STATE_CHANGED`) and recomputes the store's `cast` from `getCurrentSession()?.getMediaSession()`: a media session becomes a `CastPlayback`, none means `null`. The video's identity rides along in `MediaInfo.customData.videoKey`, and title, captions, position, duration and paused are read back off the media session. The only state `useCast` owns is `loading` — the gap between calling `loadMedia` and the receiver reporting it, during which `cast.loading` is true and `sync()` leaves it alone. Do not add mirrors of SDK state (connected flags, pending videos, persisted breadcrumbs); every one of those was a place for the app and the receiver to disagree.
 
 Things verified against the SDK source (`cast_sender.js`, `cast_framework.js`, `eureka/clank/cast_sender.js`) — check there before trusting the docs:
 
@@ -339,7 +330,7 @@ Things verified against the SDK source (`cast_sender.js`, `cast_framework.js`, `
 - **`RemotePlayer.isMediaLoaded` is `playerState != IDLE`**, so it blinks during loads; the media session is the stable signal.
 - **A joined session is silent until asked.** `getMediaSession()` reads a list filled from MEDIA_STATUS broadcasts, which the receiver sends on state changes only. `requestStatus()` sends `GET_STATUS` on `urn:x-cast:com.google.cast.media` (once more after 2 s) whenever a session appears without media; the reply flows through the normal events into `sync()`. That is the whole of reload-mid-cast support, and it works in a second tab too.
 
-**Exclusive playback:** while the slice is non-idle for the open video, `VideoDialog` destroys the local Plyr instance and shows a poster placeholder with the device name (`CastBar` carries the controls). The slice only leaves idle once a session exists, so the device picker never disturbs local playback and cancelling it changes nothing. The handoff position is read from the local player at that moment, sent as `LoadRequest.currentTime`, and re-enforced with a seek if the receiver ignored it; when the cast ends with the dialog open the local player rebuilds at `lastCastPosition`. A failed load falls back to whatever the receiver is still playing, because `sync()` just reads it.
+**Exclusive playback:** while `cast` is set for the open video, `VideoDialog` drops the local player and shows a poster placeholder with the device name (`CastBar` carries the controls). `cast` is only set once a session exists, so the device picker never disturbs local playback and cancelling it changes nothing. The handoff position is `playback.position` at that moment (or the receiver's own position when recasting the same video), sent as `LoadRequest.currentTime`, and re-enforced with a seek if the receiver ignored it; when the cast ends, the dialog copies the receiver's last position into `playback.position` and the local player rebuilds there (from 0 if the video had played to its end). A failed load falls back to whatever the receiver is still playing, because `sync()` just reads it.
 
 Failures set `castError` (rendered by `cast/CastErrorSnackbar.vue`) and log to the console. `cast/CastButton.vue` is disabled when the SDK is unavailable (non-Chromium browsers) and spins while `isAwaitingDevice`.
 
@@ -365,7 +356,7 @@ Failures set `castError` (rendered by `cast/CastErrorSnackbar.vue`) and log to t
 Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three projects so the fast pure-function specs don't pay the Nuxt-runtime cost:
 
 - **`unit`** (`test/unit/`) — plain Node environment, `~`/`@` aliased to `app/`. Pure functions only: `parseVtt`, `formatTime`, `downloadableFiles`, `languageLabel`, `parseVideoLink`/`sortKeyOf`, `activeCueIndex`/`highlightSegments`.
-- **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Pinia store specs (`playback`, `ui`, `language`) and component specs via `mountSuspended` (`VideoCard`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
+- **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Pinia store specs (`ui`, `language`) and component specs via `mountSuspended` (`VideoCard`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
 - **`e2e`** (`test/e2e/`) — see below.
 
 `unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into `utils/` so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchLink.ts` and `transcript.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom, so filter/search interactions are covered by unit tests, not by mounting.
@@ -376,7 +367,7 @@ Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three proje
 
 **It is opt-in and excluded from `pnpm test`** because it builds the app and hits jw.org's live API — an offline `pnpm test` stays the fast default.
 
-- Drives the installed Edge (`channel: 'msedge'`); set `E2E_BROWSER_CHANNEL=""` to use Playwright's bundled Chromium instead (needs a separate `playwright install`).
+- Drives the installed Edge (`channel: 'msedge'`); set `E2E_BROWSER_CHANNEL=chrome` for an installed Chrome, or `""` for Playwright's bundled Chromium (needs a separate `playwright install`, and has no H.264, so the videos will not play).
 - Autoplay is unblocked with `--autoplay-policy=no-user-gesture-required`; specs call `video.play()` muted themselves.
 - The video is **pinned by lank** (`VIDEO_LANK` in `test/e2e/helpers.ts`) so specs don't depend on the weekly catalog rotation. Language option labels and "a language with no subtitles for this video" are **discovered from the API at runtime**, never hardcoded — jw.org's copy and per-language subtitle coverage both drift.
 - The specs share one player session and run in order (`fileParallelism: false`, `sequence.concurrent: false`); each starts from the previous one's end state.

@@ -97,6 +97,6 @@ Use `?castdebug` on staging and copy the trace from the on-screen panel.
 
 ## Working in the cloud sandbox
 
-- `curl` cannot reach `gstatic.com`, `b.jw-cdn.org` or the font hosts, so `pnpm test:e2e` cannot run there and `pnpm build` logs font-provider warnings (harmless).
+- Depends on the environment's network setting. With restricted access `curl` cannot reach `gstatic.com`, `b.jw-cdn.org` or the font hosts, so `pnpm test:e2e` cannot run and `pnpm build` logs font-provider warnings (harmless). With full internet access the browser suite runs with `E2E_BROWSER_CHANNEL=chrome pnpm test:e2e`.
 - The SDK scripts can still be read with a web-fetch tool. Ask targeted questions and request short verbatim excerpts; asking for the whole file fails.
 - A real-browser smoke test works by intercepting `cast_sender.js` with a fake SDK through Playwright routing.
