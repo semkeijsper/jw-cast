@@ -123,7 +123,6 @@
         <v-card-actions>
           <CastButton
             :loading="loading || subtitleLoading"
-            :start-time="localStartTime"
             :subtitle-url="subtitleUrl"
             :video-media="videoMedia"
           />
@@ -190,8 +189,6 @@ const {
 const castActive = computed(() => playback.isCastTarget(uiStore.selectedVideo));
 const isCasting = computed(() => playback.isCastingVideo(uiStore.selectedVideo));
 const isCastConnecting = computed(() => castActive.value && !isCasting.value);
-// Local position of the open video — the cast starts here on handoff
-const localStartTime = computed(() => playback.localPositionOf(uiStore.selectedVideo));
 // Transcript clock follows whichever transport owns this video
 const transcriptTime = computed(() => playback.positionFor(uiStore.selectedVideo));
 

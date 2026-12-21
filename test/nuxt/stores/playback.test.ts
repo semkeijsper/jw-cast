@@ -38,7 +38,6 @@ describe('playback store — cast slice', () => {
   it('tracks position and retains lastCastPosition across castIdle (handoff source)', () => {
     const s = usePlaybackStore();
     s.setCastActive({ videoKey: keyA, position: 5, duration: 100, paused: false });
-    // syncRemotePlayer pushes a full snapshot on every RemotePlayer change
     s.setCastActive({ videoKey: keyA, position: 42, duration: 100, paused: false });
     expect(s.lastCastPosition).toBe(42);
     s.castIdle();
@@ -54,15 +53,11 @@ describe('playback store — cast slice', () => {
     expect(s.lastCastPosition).toBe(0);
   });
 
-  it('writes and clears castTargetKey — the breadcrumb that survives a reload', () => {
+  it('resumes from the start after a cast that played to its end', () => {
     const s = usePlaybackStore();
-    expect(s.castTargetKey).toBeNull();
-    s.setCastConnecting(keyA);
-    expect(s.castTargetKey).toBe(keyA);
-    s.setCastActive({ videoKey: keyA, position: 12, duration: 100, paused: false });
-    expect(s.castTargetKey).toBe(keyA);
+    s.setCastActive({ videoKey: keyA, position: 99, duration: 100, paused: false });
     s.castIdle();
-    expect(s.castTargetKey).toBeNull();
+    expect(s.lastCastPosition).toBe(0);
   });
 
   it('restores identity from a bare key, without the Video object', () => {

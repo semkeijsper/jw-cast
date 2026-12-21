@@ -16,10 +16,6 @@ export const usePlaybackStore = defineStore('playback', () => {
   // Last known cast position, retained across `castIdle` so the local player
   // can resume there on the cast → local handoff (disconnect while open)
   const lastCastPosition = ref(0);
-  // The only persisted field: which video the running cast session is playing.
-  // The SDK rejoins the session after a reload but the `cast` slice starts idle,
-  // so this breadcrumb is what lets `useCast` restore it (see the persist block)
-  const castTargetKey = ref<string | null>(null);
 
   function keyOf(video: Video) {
     return video.languageAgnosticNaturalKey;
@@ -32,7 +28,6 @@ export const usePlaybackStore = defineStore('playback', () => {
   function setCastConnecting(videoKey: string, startPosition = 0) {
     cast.value = { kind: 'connecting', videoKey };
     lastCastPosition.value = startPosition;
-    castTargetKey.value = videoKey;
   }
   function setCastActive(patch: {
     videoKey: string;
@@ -41,13 +36,11 @@ export const usePlaybackStore = defineStore('playback', () => {
     paused: boolean;
   }) {
     cast.value = { kind: 'active', ...patch };
-    if (patch.position > 0) {
-      lastCastPosition.value = patch.position;
-    }
+    // A video that played to its end resumes locally from the start
+    lastCastPosition.value = patch.duration > 0 && patch.position >= patch.duration - 3 ? 0 : patch.position;
   }
   function castIdle() {
     cast.value = { kind: 'idle' };
-    castTargetKey.value = null;
   }
 
   // --- local slice (driven by usePlyrPlayer) ---
@@ -99,7 +92,6 @@ export const usePlaybackStore = defineStore('playback', () => {
     cast,
     local,
     lastCastPosition,
-    castTargetKey,
     setCastConnecting,
     setCastActive,
     castIdle,
@@ -112,12 +104,4 @@ export const usePlaybackStore = defineStore('playback', () => {
     localPositionOf,
     positionFor,
   };
-}, {
-  persist: {
-    // sessionStorage, not the plugin's cookie default: the cast target is
-    // per-tab session state and has no business riding on every request.
-    // Deliberately separate from the language store's pinned 'app' cookie.
-    storage: piniaPluginPersistedstate.sessionStorage(),
-    pick: ['castTargetKey'],
-  },
 });
