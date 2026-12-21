@@ -147,13 +147,11 @@ const {
   stopCasting,
 } = useCast();
 
-// Session fields (position, duration, paused, connecting/active) come from the
-// playback store's cast slice; the device/config fields above stay on useCast
-const isConnecting = computed(() => playback.cast.kind === 'connecting');
-const isActive = computed(() => playback.cast.kind === 'active');
-const isPaused = computed(() => (playback.cast.kind === 'active' ? playback.cast.paused : false));
-const currentTime = computed(() => (playback.cast.kind === 'active' ? playback.cast.position : 0));
-const duration = computed(() => (playback.cast.kind === 'active' ? playback.cast.duration : 0));
+const isConnecting = computed(() => !!playback.cast?.loading);
+const isActive = computed(() => !!playback.cast && !playback.cast.loading);
+const isPaused = computed(() => !!playback.cast?.paused);
+const currentTime = computed(() => playback.cast?.position ?? 0);
+const duration = computed(() => playback.cast?.duration ?? 0);
 
 // While the user drags the seek slider, show the drag position instead of
 // the (still updating) playback position; only seek on release. After release,
