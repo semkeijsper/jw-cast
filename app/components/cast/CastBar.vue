@@ -1,125 +1,157 @@
 <template>
   <v-slide-y-reverse-transition>
     <v-card
-      v-if="isActive || isConnecting"
+      v-if="playback.cast || reconnectable"
       class="cast-bar"
       :class="{ 'cast-bar-desktop': mdAndUp }"
       elevation="8"
     >
-      <div class="d-flex align-center px-4 pt-2">
-        <v-progress-circular
-          v-if="isConnecting"
-          class="mr-2"
-          color="primary"
-          indeterminate
-          size="16"
-          width="2"
-        />
-
-        <v-icon
-          v-else
-          class="mr-2"
-          color="primary"
-          icon="mdi-cast-connected"
-          size="small"
-        />
+      <div v-if="!playback.cast && lastCast" class="d-flex align-center px-4 py-2">
+        <v-icon class="mr-2" color="primary" icon="mdi-cast" size="small" />
 
         <div class="text-truncate text-body-2">
-          <span class="font-weight-medium">{{ castTitle }}</span>
-          <span v-if="castDeviceName" class="text-medium-emphasis"> &middot; {{ castDeviceName }}</span>
+          <span class="font-weight-medium">{{ lastCast.title }}</span>
+          <span v-if="lastCast.device" class="text-medium-emphasis"> &middot; {{ lastCast.device }}</span>
         </div>
 
         <v-spacer />
 
         <v-btn
+          class="ml-2"
+          color="primary"
+          :loading="isAwaitingDevice"
+          size="small"
+          variant="tonal"
+          @click="reconnect"
+        >
+          {{ languageStore.t('castReconnect') }}
+        </v-btn>
+
+        <v-btn
           density="comfortable"
-          icon="mdi-cast-off"
+          icon="mdi-close"
           size="small"
           variant="text"
-          @click="stopCasting"
+          @click="forgetCast"
         />
       </div>
 
-      <div v-if="isConnecting" class="d-flex align-center px-4 seek-row">
-        <v-progress-linear color="primary" indeterminate rounded />
-      </div>
+      <template v-else>
+        <div class="d-flex align-center px-4 pt-2">
+          <v-progress-circular
+            v-if="isConnecting"
+            class="mr-2"
+            color="primary"
+            indeterminate
+            size="16"
+            width="2"
+          />
 
-      <div v-else class="d-flex align-center px-4 seek-row">
-        <span class="time-label text-caption text-medium-emphasis">{{ formatTime(displayTime) }}</span>
+          <v-icon
+            v-else
+            class="mr-2"
+            color="primary"
+            icon="mdi-cast-connected"
+            size="small"
+          />
 
-        <v-slider
-          class="mx-3"
-          color="primary"
-          density="compact"
-          :disabled="!canSeek"
-          hide-details
-          :max="duration || 1"
-          :min="0"
-          :model-value="displayTime"
-          @end="onSeekEnd"
-          @start="onSeekStart"
-          @update:model-value="onSeekInput"
-        />
+          <div class="text-truncate text-body-2">
+            <span class="font-weight-medium">{{ castTitle }}</span>
+            <span v-if="castDeviceName" class="text-medium-emphasis"> &middot; {{ castDeviceName }}</span>
+          </div>
 
-        <span class="time-label text-caption text-medium-emphasis">{{ formatTime(duration) }}</span>
-      </div>
+          <v-spacer />
 
-      <div class="d-flex align-center px-4 pb-2">
-        <v-btn
-          density="comfortable"
-          :disabled="!canSeek"
-          icon="mdi-rewind-10"
-          variant="text"
-          @click="skip(-10)"
-        />
+          <v-btn
+            density="comfortable"
+            icon="mdi-cast-off"
+            size="small"
+            variant="text"
+            @click="stopCasting"
+          />
+        </div>
 
-        <v-btn
-          density="comfortable"
-          :disabled="!canPause"
-          :icon="isPaused ? 'mdi-play' : 'mdi-pause'"
-          variant="text"
-          @click="togglePlay"
-        />
+        <div v-if="isConnecting" class="d-flex align-center px-4 seek-row">
+          <v-progress-linear color="primary" indeterminate rounded />
+        </div>
 
-        <v-btn
-          density="comfortable"
-          :disabled="!canSeek"
-          icon="mdi-fast-forward-10"
-          variant="text"
-          @click="skip(10)"
-        />
+        <div v-else class="d-flex align-center px-4 seek-row">
+          <span class="time-label text-caption text-medium-emphasis">{{ formatTime(displayTime) }}</span>
 
-        <v-btn
-          v-if="hasCaptions"
-          :color="captionsEnabled ? 'primary' : undefined"
-          density="comfortable"
-          :icon="captionsEnabled ? 'mdi-closed-caption' : 'mdi-closed-caption-outline'"
-          variant="text"
-          @click="toggleCaptions"
-        />
+          <v-slider
+            class="mx-3"
+            color="primary"
+            density="compact"
+            :disabled="!canSeek"
+            hide-details
+            :max="duration || 1"
+            :min="0"
+            :model-value="displayTime"
+            @end="onSeekEnd"
+            @start="onSeekStart"
+            @update:model-value="onSeekInput"
+          />
 
-        <v-spacer />
+          <span class="time-label text-caption text-medium-emphasis">{{ formatTime(duration) }}</span>
+        </div>
 
-        <v-btn
-          density="comfortable"
-          :icon="isMuted ? 'mdi-volume-off' : 'mdi-volume-high'"
-          size="small"
-          variant="text"
-          @click="toggleMute"
-        />
+        <div class="d-flex align-center px-4 pb-2">
+          <v-btn
+            density="comfortable"
+            :disabled="!canSeek"
+            icon="mdi-rewind-10"
+            variant="text"
+            @click="skip(-10)"
+          />
 
-        <v-slider
-          class="volume-slider flex-grow-0 ml-1"
-          color="primary"
-          density="compact"
-          hide-details
-          :max="1"
-          :min="0"
-          :model-value="isMuted ? 0 : volumeLevel"
-          :step="0.05"
-          @update:model-value="setVolume"
-        />
-      </div>
+          <v-btn
+            density="comfortable"
+            :disabled="!canPause"
+            :icon="isPaused ? 'mdi-play' : 'mdi-pause'"
+            variant="text"
+            @click="togglePlay"
+          />
+
+          <v-btn
+            density="comfortable"
+            :disabled="!canSeek"
+            icon="mdi-fast-forward-10"
+            variant="text"
+            @click="skip(10)"
+          />
+
+          <v-btn
+            v-if="hasCaptions"
+            :color="captionsEnabled ? 'primary' : undefined"
+            density="comfortable"
+            :icon="captionsEnabled ? 'mdi-closed-caption' : 'mdi-closed-caption-outline'"
+            variant="text"
+            @click="toggleCaptions"
+          />
+
+          <v-spacer />
+
+          <v-btn
+            density="comfortable"
+            :icon="isMuted ? 'mdi-volume-off' : 'mdi-volume-high'"
+            size="small"
+            variant="text"
+            @click="toggleMute"
+          />
+
+          <v-slider
+            class="volume-slider flex-grow-0 ml-1"
+            color="primary"
+            density="compact"
+            hide-details
+            :max="1"
+            :min="0"
+            :model-value="isMuted ? 0 : volumeLevel"
+            :step="0.05"
+            @update:model-value="setVolume"
+          />
+        </div>
+      </template>
     </v-card>
   </v-slide-y-reverse-transition>
 </template>
@@ -129,7 +161,13 @@ import { useDisplay } from 'vuetify';
 
 const { mdAndUp } = useDisplay();
 const playback = usePlaybackStore();
+const languageStore = useLanguageStore();
 const {
+  isAvailable,
+  isAwaitingDevice,
+  lastCast,
+  reconnect,
+  forgetCast,
   isMuted,
   volumeLevel,
   canSeek,
@@ -148,7 +186,7 @@ const {
 } = useCast();
 
 const isConnecting = computed(() => !!playback.cast?.loading);
-const isActive = computed(() => !!playback.cast && !playback.cast.loading);
+const reconnectable = computed(() => isAvailable.value && !!lastCast.value);
 const isPaused = computed(() => !!playback.cast?.paused);
 const currentTime = computed(() => playback.cast?.position ?? 0);
 const duration = computed(() => playback.cast?.duration ?? 0);

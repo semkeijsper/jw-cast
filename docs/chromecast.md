@@ -90,6 +90,16 @@ The `CastSession` constructor does not read existing media and never sends `GET_
 
 Use `?castdebug` on staging and copy the trace from the on-screen panel.
 
+## Reconnecting after the page went away
+
+Reported on staging (Android, December 2026): closing the tab mid-cast and opening the site again did **not** rejoin, although `ORIGIN_SCOPED` auto-join should cover a new tab. The cause is not known; no trace was captured. What the source says:
+
+- Auto-join is `new PresentationRequest(url).reconnect("auto-join")` at `initialize`. Whether it resolves is decided by the browser, not the SDK. Nothing in the SDK persists a session.
+- `requestSessionById(id)` is `reconnect("cast-session_" + id)`: no picker, and a silent no-op when the browser does not know the session (its rejection handler is empty).
+- `requestSession()` towards a device that already runs the same receiver app is expected to join the running app without restarting it. This is general Cast behaviour, not something the sender source shows. **Unverified on hardware**, and the reconnect row depends on it.
+
+What the app does about it is in `CLAUDE.md` → Chromecast → Reconnecting on a later visit. To diagnose the missing auto-join, open staging with `?castdebug`, cast, close the tab, reopen with `?castdebug` and copy the trace: `cast configured` shows `joined` and `remembered`, and any session state event that follows shows whether the silent rejoin landed.
+
 ## Older device observations worth keeping
 
 - Removing the live `<video>` while the device picker is open closes the picker, but only once the video has played. The local player is therefore left alone until a session exists.

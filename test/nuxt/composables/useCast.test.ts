@@ -34,9 +34,11 @@ const sdk = {
   loadMedia: vi.fn(async (_request: unknown) => {}),
   sendMessage: vi.fn(async (_namespace: string, _message: unknown) => {}),
   setOptions: vi.fn(),
+  requestSessionById: vi.fn(),
   seek: vi.fn(),
   start(state = 'SESSION_STARTED') {
     this.session = {
+      getSessionId: () => 'session-1',
       loadMedia: request => this.loadMedia(request),
       getMediaSession: () => this.media,
       sendMessage: (namespace, message) => this.sendMessage(namespace, message),
@@ -59,6 +61,7 @@ function installSdk() {
         getInstance: () => ({
           setOptions: sdk.setOptions,
           requestSession: () => sdk.requestSession(),
+          requestSessionById: (id: string) => sdk.requestSessionById(id),
           getCurrentSession: () => sdk.session,
           endCurrentSession: () => sdk.end(),
           getCastState: () => 'NOT_CONNECTED',
@@ -134,7 +137,13 @@ beforeEach(() => {
 
 describe('useCast — readiness', () => {
   it('stays unavailable until the SDK reports itself ready, then configures once', () => {
-    const { isAvailable, initCast } = useCast();
+    const { isAvailable, initCast, lastCast } = useCast();
+    localStorage.setItem('lastCast', JSON.stringify({
+      sessionId: 'earlier',
+      device: 'Living room',
+      title: 'vid-A',
+      expiresAt: Date.now() + 60_000,
+    }));
     installSdk();
     initCast();
     expect(isAvailable.value).toBe(false);
@@ -145,6 +154,10 @@ describe('useCast — readiness', () => {
     (window as unknown as CastWindow).__castApiReady = true;
     initCast();
     expect(sdk.setOptions).toHaveBeenCalledTimes(1);
+
+    // The cast remembered from an earlier visit is offered, and rejoined silently where the browser can
+    expect(lastCast.value?.title).toBe('vid-A');
+    expect(sdk.requestSessionById).toHaveBeenCalledWith('earlier');
   });
 });
 
@@ -259,5 +272,36 @@ describe('useCast — joining a running session', () => {
     expect(playback.cast).toEqual({ videoKey: 'vid-B', loading: false, position: 30, duration: 100, paused: true });
     expect(useCast().captionsEnabled.value).toBe(false);
     expect(useCast().castDeviceName.value).toBe('Living room');
+  });
+});
+
+describe('useCast — reconnecting to an earlier cast', () => {
+  it('remembers a running cast with its expected end, and forgets it once it is stopped', async () => {
+    await useCast().castMedia('https://example.org/a.mp4', A);
+
+    const remembered = JSON.parse(localStorage.getItem('lastCast')!);
+    expect(remembered).toMatchObject({ sessionId: 'session-1', device: 'Living room', title: 'vid-A' });
+    // 70 s of video left, plus the 20 minute grace
+    expect(remembered.expiresAt - Date.now()).toBeGreaterThan(20 * 60_000);
+    expect(remembered.expiresAt - Date.now()).toBeLessThan(22 * 60_000);
+
+    useCast().stopCasting();
+    expect(useCast().lastCast.value).toBeNull();
+    expect(localStorage.getItem('lastCast')).toBeNull();
+  });
+
+  it('joins through the picker without loading anything, then adopts what is playing', async () => {
+    const playback = usePlaybackStore();
+    await useCast().reconnect();
+
+    expect(sdk.loadMedia).not.toHaveBeenCalled();
+    expect(sdk.sendMessage).toHaveBeenCalledWith(
+      'urn:x-cast:com.google.cast.media',
+      expect.objectContaining({ type: 'GET_STATUS' }),
+    );
+
+    sdk.media = mediaOf('vid-B');
+    sdk.onPlayerChange();
+    expect(playback.cast?.videoKey).toBe('vid-B');
   });
 });

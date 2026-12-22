@@ -42,6 +42,8 @@ export interface CastContextInstance {
   // Settles once the session exists: null on success, rejected with a
   // chrome.cast.ErrorCode ('cancel' for a dismissed picker) otherwise
   requestSession: () => Promise<string | null | undefined>;
+  // Joins a session the browser still knows, without a picker; does nothing otherwise
+  requestSessionById: (sessionId: string) => void;
   getCurrentSession: () => CastSession | null;
   endCurrentSession: (stopCasting: boolean) => void;
   getCastState: () => string;
@@ -49,6 +51,7 @@ export interface CastContextInstance {
 }
 
 export interface CastSession {
+  getSessionId: () => string;
   loadMedia: (request: LoadRequest) => Promise<void>;
   getMediaSession: () => MediaSession | null;
   sendMessage: (namespace: string, message: object) => Promise<void>;
