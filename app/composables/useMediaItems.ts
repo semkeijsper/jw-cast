@@ -11,11 +11,8 @@ import type { Video } from '~/types';
  * which used to leave the media `null` forever and park the dialog in a
  * permanent spinner. The store is never written to: the preference survives,
  * the substitution is scoped to this video.
- *
- * `onBeforeLanguageReload` runs before a language switch clears the media —
- * the player uses it to capture the playback position it should restore.
  */
-export function useMediaItems(onBeforeLanguageReload?: () => void) {
+export function useMediaItems() {
   const languageStore = useLanguageStore();
   const uiStore = useUiStore();
 
@@ -134,14 +131,12 @@ export function useMediaItems(onBeforeLanguageReload?: () => void) {
   watch(
     () => languageStore.videoLanguage,
     () => {
-      onBeforeLanguageReload?.();
       videoMedia.value = null;
       loadMediaItems();
     },
   );
 
-  // Subtitle language changed. No resume capture here: the player is not
-  // rebuilt for this, the subtitle track is swapped in place.
+  // Subtitle language changed
   watch(
     () => languageStore.subtitleLanguage,
     () => {

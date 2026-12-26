@@ -39,8 +39,6 @@ const props = defineProps<{
   videoMedia: Video | null;
   loading: boolean;
   subtitleUrl: string | null;
-  /** Local playback position — the cast starts here (handoff) */
-  startTime?: number;
 }>();
 
 const languageStore = useLanguageStore();
@@ -53,17 +51,10 @@ const tooltipText = computed(() =>
     : languageStore.t('btnPlayWithoutSubtitles'),
 );
 
-async function onSelectFile(file: MediaFile) {
-  const title = uiStore.selectedVideo?.title ?? '';
-  // The click itself is traced: without it the log cannot tell "the user never
-  // got to press it" apart from "castMedia ran and hung"
-  castLog('quality picked', { label: file.label, castAvailable: castAvailable.value });
-  await castMedia(
-    file.progressiveDownloadURL,
-    title,
-    props.subtitleUrl,
-    props.startTime,
-    uiStore.selectedVideo,
-  );
+function onSelectFile(file: MediaFile) {
+  if (uiStore.selectedVideo) {
+    castLog('quality picked', file.label);
+    castMedia(file.progressiveDownloadURL, uiStore.selectedVideo, props.subtitleUrl);
+  }
 }
 </script>

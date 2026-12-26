@@ -1,337 +1,307 @@
-import type { CastSession, CastWindow, MediaSession, RemotePlayer } from '~/types/cast';
+import type { CastSession, CastWindow, MediaSession } from '~/types/cast';
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCast } from '~/composables/useCast';
 import { usePlaybackStore } from '~/stores/playback';
+import { makeVideo } from '../../fixtures';
 
 /**
- * Fake Cast SDK. The behaviour under test is the session race: the SDK's
- * `requestSession()` settles at SESSION_STARTING, so `getCurrentSession()` is
- * still null when it returns — casting must wait for SESSION_STARTED instead.
+ * Fake Cast SDK. `useCast` keeps its wiring at module level, so the context is
+ * configured once (in the readiness spec) and every later spec drives the same
+ * instance through `sdk`.
  */
 
-const SessionState = {
-  SESSION_STARTING: 'SESSION_STARTING',
-  SESSION_STARTED: 'SESSION_STARTED',
-  SESSION_START_FAILED: 'SESSION_START_FAILED',
-  SESSION_ENDED: 'SESSION_ENDED',
-  SESSION_RESUMED: 'SESSION_RESUMED',
-};
+const A = makeVideo('vid-A');
+const B = makeVideo('vid-B');
 
-const loadMedia = vi.fn(async () => {});
-const sendMessage = vi.fn(async () => {});
-const session: CastSession = {
-  loadMedia,
-  sendMessage,
-  getMediaSession: () => sdk.mediaSession,
-  getSessionObj: () => ({ media: sdk.mediaSession ? [sdk.mediaSession] : [] }),
-  addEventListener: (type, handler) => {
-    (sdk.sessionHandlers[type] ??= []).push(handler);
-  },
-  removeEventListener: (type, handler) => {
-    sdk.sessionHandlers[type] = (sdk.sessionHandlers[type] ?? []).filter(h => h !== handler);
-  },
-};
+function mediaOf(videoKey: string, patch: Partial<MediaSession> = {}): MediaSession {
+  return {
+    editTracksInfo: (_request, onSuccess) => onSuccess(),
+    getEstimatedTime: () => 30,
+    activeTrackIds: [1],
+    playerState: 'PLAYING',
+    media: { metadata: { title: videoKey }, tracks: [{} as never], duration: 100, customData: { videoKey } },
+    ...patch,
+  };
+}
 
 const sdk = {
-  handlers: [] as ((event: { sessionState: string }) => void)[],
-  sessionHandlers: {} as Record<string, (() => void)[]>,
-  currentSession: null as CastSession | null,
-  mediaSession: null as MediaSession | null,
-  emitSession(type: string) {
-    [...(this.sessionHandlers[type] ?? [])].forEach(handler => handler());
+  session: null as CastSession | null,
+  media: null as MediaSession | null,
+  onSessionState: (_event: { sessionState: string }) => {},
+  onPlayerChange: () => {},
+  requestSession: vi.fn(async (): Promise<string | null> => null),
+  loadMedia: vi.fn(async (_request: unknown) => {}),
+  sendMessage: vi.fn(async (_namespace: string, _message: unknown) => {}),
+  setOptions: vi.fn(),
+  requestSessionById: vi.fn(),
+  seek: vi.fn(),
+  start(state = 'SESSION_STARTED') {
+    this.session = {
+      getSessionId: () => 'session-1',
+      loadMedia: request => this.loadMedia(request),
+      getMediaSession: () => this.media,
+      sendMessage: (namespace, message) => this.sendMessage(namespace, message),
+    };
+    this.onSessionState({ sessionState: state });
   },
-  // The live RemotePlayer the composable holds, so tests can drive it
-  remotePlayer: null as RemotePlayer | null,
-  syncRemotePlayer: () => {},
-  requestSession: vi.fn(async (): Promise<string | null | undefined> => null),
-  emit(sessionState: string) {
-    this.handlers.forEach(handler => handler({ sessionState }));
+  end() {
+    this.session = null;
+    this.media = null;
+    this.onSessionState({ sessionState: 'SESSION_ENDED' });
   },
 };
-
-const context = {
-  setOptions: () => {},
-  requestSession: () => sdk.requestSession(),
-  getCurrentSession: () => sdk.currentSession,
-  endCurrentSession: () => {},
-  addEventListener: (_type: string, handler: (event: { sessionState: string }) => void) => {
-    sdk.handlers.push(handler);
-  },
-};
-
-function stubClass() {
-  return class {} as never;
-}
 
 function installSdk() {
   const w = window as unknown as CastWindow;
+  const plain = class {} as never;
   w.cast = {
     framework: {
-      CastContext: { getInstance: () => context },
+      CastContext: {
+        getInstance: () => ({
+          setOptions: sdk.setOptions,
+          requestSession: () => sdk.requestSession(),
+          requestSessionById: (id: string) => sdk.requestSessionById(id),
+          getCurrentSession: () => sdk.session,
+          endCurrentSession: () => sdk.end(),
+          getCastState: () => 'NOT_CONNECTED',
+          addEventListener: (_type, handler) => {
+            sdk.onSessionState = handler;
+          },
+        }),
+      },
       RemotePlayer: class {
-        isConnected = false;
-        isMediaLoaded = false;
-        isPaused = false;
         isMuted = false;
         volumeLevel = 1;
         currentTime = 0;
         duration = 0;
-        canSeek = false;
-        canPause = false;
-        displayName = 'Living Room';
-        title = '';
-        constructor() {
-          sdk.remotePlayer = this as unknown as RemotePlayer;
-        }
-      },
+        canSeek = true;
+        canPause = true;
+        displayName = 'Living room';
+      } as never,
       RemotePlayerController: class {
         addEventListener(_type: string, handler: () => void) {
-          sdk.syncRemotePlayer = handler;
+          sdk.onPlayerChange = handler;
         }
 
-        playOrPause() {}
-        muteOrUnmute() {}
-        setVolumeLevel() {}
-        seek() {}
+        seek() {
+          sdk.seek();
+        }
+      } as never,
+      RemotePlayerEventType: { ANY_CHANGE: 'anyChanged' },
+      CastContextEventType: { SESSION_STATE_CHANGED: 'sessionstatechanged' },
+      SessionState: {
+        SESSION_STARTED: 'SESSION_STARTED',
+        SESSION_START_FAILED: 'SESSION_START_FAILED',
+        SESSION_ENDED: 'SESSION_ENDED',
+        SESSION_RESUMED: 'SESSION_RESUMED',
       },
-      RemotePlayerEventType: { ANY_CHANGE: 'ANY_CHANGE' },
-      CastContextEventType: { SESSION_STATE_CHANGED: 'SESSION_STATE_CHANGED' },
-      SessionEventType: { MEDIA_SESSION: 'mediasession' },
-      SessionState,
     },
-  } as unknown as CastWindow['cast'];
+  };
   w.chrome = {
     cast: {
       media: {
         MediaInfo: class {
-          metadata = {};
-          tracks = [];
-          textTrackStyle = {};
-        },
+          constructor(public contentId: string) {}
+        } as never,
         LoadRequest: class {
-          activeTrackIds: number[] = [];
-          currentTime = 0;
-        },
-        Track: class {},
+          constructor(public media: unknown) {}
+        } as never,
+        Track: plain,
         TrackType: { TEXT: 'TEXT' },
         TextTrackType: { SUBTITLES: 'SUBTITLES' },
-        TextTrackStyle: class {},
+        TextTrackStyle: plain,
         TextTrackFontGenericFamily: { SANS_SERIF: 'SANS_SERIF' },
         TextTrackEdgeType: { OUTLINE: 'OUTLINE' },
-        EditTracksInfoRequest: stubClass(),
-        GenericMediaMetadata: class {
-          title = '';
-        },
+        EditTracksInfoRequest: plain,
+        GenericMediaMetadata: plain,
       },
       AutoJoinPolicy: { ORIGIN_SCOPED: 'origin_scoped' },
     },
-  } as unknown as CastWindow['chrome'];
-  w.__castApiReady = true;
+  };
 }
 
-// The composable's SDK wiring is module-level and installed once, so the fake
-// context is a stable singleton whose behaviour each test reconfigures
-beforeAll(() => {
-  setActivePinia(createPinia());
-  installSdk();
-  useCast().initCast();
-});
-
 beforeEach(() => {
-  loadMedia.mockClear();
-  sendMessage.mockClear();
-  sdk.sessionHandlers = {};
-  sdk.currentSession = null;
-  sdk.mediaSession = null;
-  sdk.requestSession.mockReset();
-  sdk.requestSession.mockResolvedValue(null);
-  useCast().clearCastError();
+  setActivePinia(createPinia());
+  sdk.session = null;
+  sdk.media = null;
+  sdk.requestSession.mockReset().mockImplementation(async () => {
+    sdk.start();
+    return null;
+  });
+  sdk.loadMedia.mockReset().mockImplementation(async () => {
+    sdk.media = mediaOf('vid-A');
+  });
+  sdk.sendMessage.mockReset().mockResolvedValue(undefined);
 });
 
-const cast = () => useCast().castMedia('https://example.test/video.mp4', 'Some video');
+describe('useCast — readiness', () => {
+  it('stays unavailable until the SDK reports itself ready, then configures once', () => {
+    const { isAvailable, initCast, lastCast } = useCast();
+    localStorage.setItem('lastCast', JSON.stringify({
+      sessionId: 'earlier',
+      device: 'Living room',
+      title: 'vid-A',
+      expiresAt: Date.now() + 60_000,
+    }));
+    installSdk();
+    initCast();
+    expect(isAvailable.value).toBe(false);
 
-describe('useCast — castMedia session handling', () => {
-  it('waits for SESSION_STARTED before loading (the regression)', async () => {
-    // requestSession settles while getCurrentSession() is still null
-    sdk.requestSession.mockImplementation(async () => {
-      sdk.emit(SessionState.SESSION_STARTING);
-      setTimeout(() => {
-        sdk.currentSession = session;
-        sdk.emit(SessionState.SESSION_STARTED);
-      }, 10);
-      return null;
-    });
+    window.dispatchEvent(new Event('castapiavailable'));
+    expect(isAvailable.value).toBe(true);
 
-    await expect(cast()).resolves.toBe(true);
-    expect(loadMedia).toHaveBeenCalledOnce();
-    expect(useCast().castError.value).toBeNull();
-  });
+    (window as unknown as CastWindow).__castApiReady = true;
+    initCast();
+    expect(sdk.setOptions).toHaveBeenCalledTimes(1);
 
-  it('reuses a running session without opening the device picker', async () => {
-    sdk.currentSession = session;
-
-    await expect(cast()).resolves.toBe(true);
-    expect(sdk.requestSession).not.toHaveBeenCalled();
-    expect(loadMedia).toHaveBeenCalledOnce();
-  });
-
-  it('treats a dismissed device picker as a non-error', async () => {
-    sdk.requestSession.mockResolvedValue('cancel');
-
-    await expect(cast()).resolves.toBe(false);
-    expect(loadMedia).not.toHaveBeenCalled();
-    expect(useCast().castError.value).toBeNull();
-  });
-
-  it('surfaces an error when the session never starts', async () => {
-    sdk.requestSession.mockImplementation(async () => {
-      sdk.emit(SessionState.SESSION_STARTING);
-      setTimeout(() => sdk.emit(SessionState.SESSION_START_FAILED), 10);
-      return null;
-    });
-
-    await expect(cast()).resolves.toBe(false);
-    expect(loadMedia).not.toHaveBeenCalled();
-    expect(useCast().castError.value).toBe('session_unavailable');
-  });
-
-  it('surfaces the error code when the session start itself fails', async () => {
-    sdk.requestSession.mockResolvedValue('receiver_unavailable');
-
-    await expect(cast()).resolves.toBe(false);
-    expect(useCast().castError.value).toBe('receiver_unavailable');
-  });
-
-  it('keeps a running cast when loading a different video into it fails', async () => {
-    // Casting A, switch to B, B fails to load: A is still on the receiver, so
-    // the slice must point back at A rather than going idle and hiding CastBar
-    const playback = usePlaybackStore();
-    sdk.currentSession = session;
-    playback.setCastConnecting('vid-A');
-    loadMedia.mockRejectedValueOnce({ code: 'load_failed' });
-
-    await expect(cast()).resolves.toBe(false);
-
-    expect(playback.cast.kind).not.toBe('idle');
-    expect(playback.castTargetKey).toBe('vid-A');
+    // The cast remembered from an earlier visit is offered, and rejoined silently where the browser can
+    expect(lastCast.value?.title).toBe('vid-A');
+    expect(sdk.requestSessionById).toHaveBeenCalledWith('earlier');
   });
 });
 
-describe('useCast — resuming a session after a reload', () => {
-  // What a reloaded page starts from: the persisted key, an idle cast slice
-  // and a RemotePlayer the SDK has already rejoined to the receiver
-  function mediaSessionFixture(): MediaSession {
-    return {
-      editTracksInfo: () => {},
-      activeTrackIds: [1],
-      playerState: 'PAUSED',
-      getEstimatedTime: () => 42,
-      media: { duration: 300, tracks: [{} as never], metadata: { title: 'Some video' } },
-    };
-  }
-
-  function seedResumedSession(videoKey: string | null, withMedia = true) {
+describe('useCast — casting', () => {
+  it('starts a session, loads the media and mirrors the receiver into the store', async () => {
     const playback = usePlaybackStore();
-    playback.castIdle();
-    playback.castTargetKey = videoKey;
-    sdk.currentSession = session;
-    sdk.mediaSession = withMedia ? mediaSessionFixture() : null;
-    Object.assign(sdk.remotePlayer!, {
-      isConnected: true,
-      isMediaLoaded: false,
-      isPaused: true,
-      currentTime: 0,
-      duration: 0,
-      displayName: 'Living Room',
-      title: '',
-    });
-    return playback;
-  }
+    playback.position = 42;
 
-  it('re-adopts the running cast from the persisted key', () => {
-    const playback = seedResumedSession('vid-A');
+    expect(await useCast().castMedia('https://example.org/a.mp4', A, 'https://example.org/a.vtt')).toBe(true);
 
-    sdk.emit(SessionState.SESSION_RESUMED);
-
-    expect(playback.cast).toMatchObject({
-      kind: 'active',
-      videoKey: 'vid-A',
-      position: 42,
-      duration: 300,
-      paused: true,
-    });
-    expect(useCast().castDeviceName.value).toBe('Living Room');
-    expect(useCast().hasCaptions.value).toBe(true);
+    const request = sdk.loadMedia.mock.calls[0]![0] as { currentTime: number; media: { customData: unknown } };
+    expect(request.currentTime).toBe(42);
+    expect(request.media.customData).toEqual({ videoKey: 'vid-A' });
+    expect(playback.cast).toEqual({ videoKey: 'vid-A', loading: false, position: 30, duration: 100, paused: false });
     expect(useCast().captionsEnabled.value).toBe(true);
+    // The receiver reported 0:30 for a load that asked for 0:42
+    expect(sdk.seek).toHaveBeenCalledTimes(1);
   });
 
-  it('promotes past connecting without any RemotePlayer event (paused receiver)', () => {
-    // A paused receiver emits nothing, so the bar would spin forever if the
-    // promotion waited on RemotePlayer.isMediaLoaded — the reported regression
-    const playback = seedResumedSession('vid-A');
-    Object.assign(sdk.remotePlayer!, { isMediaLoaded: false, currentTime: 0, duration: 0 });
+  it('leaves local playback alone while the device picker is open', async () => {
+    const playback = usePlaybackStore();
+    let pick = () => {};
+    sdk.requestSession.mockImplementation(() => new Promise(resolve => {
+      pick = () => {
+        sdk.start();
+        resolve(null);
+      };
+    }));
 
-    sdk.emit(SessionState.SESSION_RESUMED);
+    const done = useCast().castMedia('https://example.org/a.mp4', A);
+    expect(useCast().isAwaitingDevice.value).toBe(true);
+    expect(playback.cast).toBeNull();
 
-    expect(playback.cast.kind).toBe('active');
+    pick();
+    await done;
+    expect(useCast().isAwaitingDevice.value).toBe(false);
+    expect(playback.cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
-  it('stays idle when there is no persisted key (e.g. a new tab)', () => {
-    const playback = seedResumedSession(null);
+  it('treats a dismissed picker as a non-event', async () => {
+    const playback = usePlaybackStore();
+    sdk.requestSession.mockRejectedValue('cancel');
 
-    sdk.emit(SessionState.SESSION_RESUMED);
-
-    expect(playback.cast.kind).toBe('idle');
+    expect(await useCast().castMedia('https://example.org/a.mp4', A)).toBe(false);
+    expect(useCast().castError.value).toBeNull();
+    expect(playback.cast).toBeNull();
   });
 
-  it('asks the receiver for its media status, then adopts on MEDIA_SESSION', () => {
-    // The reported failure: a rejoined session's media list is empty until a
-    // MEDIA_STATUS arrives, and the receiver only broadcasts one on a state
-    // change — so nothing ever comes unless the sender asks for it
-    const playback = seedResumedSession('vid-A', false);
+  it('surfaces a failed session start', async () => {
+    sdk.requestSession.mockRejectedValue('session_error');
 
-    sdk.emit(SessionState.SESSION_RESUMED);
-    expect(playback.cast.kind).toBe('connecting');
-    expect(sendMessage).toHaveBeenCalledWith(
+    expect(await useCast().castMedia('https://example.org/a.mp4', A)).toBe(false);
+    expect(useCast().castError.value).toBe('session_error');
+  });
+
+  it('proceeds on the session event when requestSession never settles', async () => {
+    sdk.requestSession.mockImplementation(() => new Promise(() => {}));
+
+    const done = useCast().castMedia('https://example.org/a.mp4', A);
+    // Chrome on Android: no receiver action, so a fresh session reports RESUMED
+    sdk.start('SESSION_RESUMED');
+
+    expect(await done).toBe(true);
+    expect(usePlaybackStore().cast).toMatchObject({ videoKey: 'vid-A', loading: false });
+  });
+
+  it('falls back to the video still on the receiver when a second load fails', async () => {
+    const playback = usePlaybackStore();
+    await useCast().castMedia('https://example.org/a.mp4', A);
+    sdk.loadMedia.mockRejectedValue('load_failed');
+
+    expect(await useCast().castMedia('https://example.org/b.mp4', B)).toBe(false);
+    expect(useCast().castError.value).toBe('load_failed');
+    expect(playback.cast).toMatchObject({ videoKey: 'vid-A', loading: false });
+  });
+
+  it('goes idle when the session ends', async () => {
+    const playback = usePlaybackStore();
+    await useCast().castMedia('https://example.org/a.mp4', A);
+
+    useCast().stopCasting();
+    expect(playback.cast).toBeNull();
+  });
+});
+
+describe('useCast — stopping', () => {
+  it('abandons a load that is still in flight when the session ends', async () => {
+    const playback = usePlaybackStore();
+    sdk.loadMedia.mockImplementation(() => new Promise(() => {}));
+
+    useCast().castMedia('https://example.org/a.mp4', A);
+    await vi.waitFor(() => expect(playback.cast?.loading).toBe(true));
+
+    useCast().stopCasting();
+    expect(playback.cast).toBeNull();
+  });
+});
+
+describe('useCast — joining a running session', () => {
+  it('asks the receiver for its status and adopts the media it reports', () => {
+    const playback = usePlaybackStore();
+    sdk.start('SESSION_RESUMED');
+    expect(playback.cast).toBeNull();
+    expect(sdk.sendMessage).toHaveBeenCalledWith(
       'urn:x-cast:com.google.cast.media',
       expect.objectContaining({ type: 'GET_STATUS' }),
     );
 
-    // The status lands and the framework attaches the media session
-    sdk.mediaSession = mediaSessionFixture();
-    sdk.emitSession('mediasession');
+    sdk.media = mediaOf('vid-B', { playerState: 'PAUSED', activeTrackIds: [] });
+    sdk.onPlayerChange();
 
-    expect(playback.cast).toMatchObject({ kind: 'active', videoKey: 'vid-A', position: 42 });
+    expect(playback.cast).toEqual({ videoKey: 'vid-B', loading: false, position: 30, duration: 100, paused: true });
+    expect(useCast().captionsEnabled.value).toBe(false);
+    expect(useCast().castDeviceName.value).toBe('Living room');
+  });
+});
+
+describe('useCast — reconnecting to an earlier cast', () => {
+  it('remembers a running cast with its expected end, and forgets it once it is stopped', async () => {
+    await useCast().castMedia('https://example.org/a.mp4', A);
+
+    const remembered = JSON.parse(localStorage.getItem('lastCast')!);
+    expect(remembered).toMatchObject({ sessionId: 'session-1', device: 'Living room', title: 'vid-A' });
+    // 70 s of video left, plus the 20 minute grace
+    expect(remembered.expiresAt - Date.now()).toBeGreaterThan(20 * 60_000);
+    expect(remembered.expiresAt - Date.now()).toBeLessThan(22 * 60_000);
+
+    useCast().stopCasting();
+    expect(useCast().lastCast.value).toBeNull();
+    expect(localStorage.getItem('lastCast')).toBeNull();
   });
 
-  it('adopts off the RemotePlayer when no media session is exposed', () => {
-    const playback = seedResumedSession('vid-A', false);
-    Object.assign(sdk.remotePlayer!, {
-      isMediaLoaded: true,
-      isPaused: false,
-      currentTime: 12,
-      duration: 200,
-    });
+  it('joins through the picker without loading anything, then adopts what is playing', async () => {
+    const playback = usePlaybackStore();
+    await useCast().reconnect();
 
-    sdk.emit(SessionState.SESSION_RESUMED);
+    expect(sdk.loadMedia).not.toHaveBeenCalled();
+    expect(sdk.sendMessage).toHaveBeenCalledWith(
+      'urn:x-cast:com.google.cast.media',
+      expect.objectContaining({ type: 'GET_STATUS' }),
+    );
 
-    expect(playback.cast).toMatchObject({
-      kind: 'active',
-      videoKey: 'vid-A',
-      position: 12,
-      duration: 200,
-      paused: false,
-    });
-  });
-
-  it('clears the persisted key when the session ends', () => {
-    const playback = seedResumedSession('vid-A');
-    sdk.emit(SessionState.SESSION_RESUMED);
-
-    sdk.emit(SessionState.SESSION_ENDED);
-
-    expect(playback.cast.kind).toBe('idle');
-    expect(playback.castTargetKey).toBeNull();
+    sdk.media = mediaOf('vid-B');
+    sdk.onPlayerChange();
+    expect(playback.cast?.videoKey).toBe('vid-B');
   });
 });
