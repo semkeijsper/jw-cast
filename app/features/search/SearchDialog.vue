@@ -55,7 +55,7 @@
         />
       </div>
 
-      <template v-if="query">
+      <template v-if="query && languageStore.siteCode">
         <v-divider />
 
         <!-- The key starts the list over, at the top -->

@@ -8,22 +8,31 @@ export function useBackDialog(name: string) {
   const isInHistory = () => history.state?.dialog === name;
   const open = ref(isInHistory());
 
-  onScopeDispose(router.afterEach((to, _, failure) => {
-    // A video opens over the dialog
-    if (!failure && !to.params.videoId) {
-      open.value = isInHistory();
-    }
-  }));
-  watch(open, () => {
-    if (open.value === isInHistory()) {
+  // A step takes a moment, in which the dialog can be closed or opened again
+  let stepping = false;
+  function step() {
+    if (stepping || open.value === isInHistory()) {
       return;
     }
+    stepping = true;
     if (open.value) {
       router.push({ query: router.currentRoute.value.query, force: true, state: { dialog: name } });
     }
     else {
       router.back();
     }
-  });
+  }
+  watch(open, step);
+
+  onScopeDispose(router.afterEach((to, _, failure) => {
+    if (stepping) {
+      stepping = false;
+      step();
+    }
+    // A video opens over the dialog
+    else if (!failure && !to.params.videoId) {
+      open.value = isInHistory();
+    }
+  }));
   return open;
 }

@@ -247,7 +247,7 @@ GitHub has no page for the address of a video, so it answers with `404.html`. Nu
 
 **A build for the live site needs `GOOGLE_ANALYTICS=true`.** It shares its Google Analytics id with the live Vue 2 app, so every other build leaves the script out: staging, dev, tests and a plain `pnpm build`. Block `googletagmanager.com` and `google-analytics.com` in any browser script that opens the live site.
 
-**Google does not get to know which video somebody watches.** `page_location` in `nuxt.config.ts` hides the address of the first page. The next ones are only hidden while "Page changes based on browser history events" is off in Google Analytics (Admin → Data streams → Enhanced measurement → Page views): Google's script sends the real address with those, whatever we set.
+**Google does not get to know which video somebody watches.** `page_location` in `nuxt.config.ts` hides the address of the first page. The rest takes three switches that are off in Google Analytics (Admin → Data streams → Enhanced measurement), because Google's script sends real addresses with those, whatever we set: "Page changes based on browser history events" (under Page views), "Outbound clicks" and "File downloads".
 
 ### Staging deploy steps
 

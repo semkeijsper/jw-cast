@@ -119,6 +119,13 @@ describe('the address', async() => {
     await closed();
     await page.waitForTimeout(300);
     expect(await steps()).toBe(before);
+
+    // Escape comes before the browser took the step
+    await button.click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    expect(await dialog().count()).toBe(0);
+    expect(await steps()).toBe(before);
   });
 
   it('closes a menu on Back, and not the video below it', async() => {
