@@ -147,7 +147,8 @@ A block gives a language a page, a sitemap entry and links from the other langua
 
 ## Routing
 
-- `pages/index.vue` — redirects to the language that `common/startLanguage.ts` picks: the one in a link of the Vue 2 site (`/#/es`), or else that of the browser
+- `pages/index.vue` — redirects, on a TV to TV mode, and to the language that `common/startLanguage.ts` picks: the one in a link of the Vue 2 site (`/#/es`), or else that of the browser
+- `pages/tv/[language]/[[videoId]].vue` — the same for a TV, see TV mode
 - `pages/[language]/[[videoId]].vue` — main page; `videoId` is optional and holds a `languageAgnosticNaturalKey`
 
 A video opens through a link to `/:language/:videoId` (`{ params: { videoId } }`), and closes by going back, or to `/:language` when the visit started at the video. `VideoDialog` has `:close-on-back="false"`, because Vuetify would otherwise cancel the Back that closes it.
@@ -176,6 +177,17 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 - **Captions that were switched off stay off**, also in the next visit. Plyr saves that but does not read it back, so `VideoPlayer` does.
 - **Phone:** turning it on its side fills the screen, if there was a tap just before (browsers demand one), and turning it back ends that. The transcript comes under the video there, and expands over the whole dialog to read along while casting.
 - **`useMediaItems()`** fetches the video in the URL separately in the site language (title), the audio language (files) and the subtitle language. A language that the video lacks is replaced for that video only, and the saved choice stays.
+
+## TV mode
+
+`/tv/:language/:videoId?` is the app for the browser of a TV, with a remote and from the couch: `pages/tv`, `TvHome` (browse), `TvPlayer` (player), and `TvSettings` and `TvMenu` (common). `docs/decisions/2026-12-28-tv-mode.md` has the choices.
+
+- **A TV starts here**: `isTv` reads the user agent, and only at the root address. `/tv` works everywhere, and a button in the bar of the normal mode leads here.
+- **Everything works with the arrow keys, OK and Back.** `moveFocus` gives the focus to what a key points at, within the dialog on top. What can have the focus is a link, button, field or slider. Something always has it.
+- **Samsung's browser gives a page no keys**: they move a pointer. `useSamsungRemote` hides that pointer and turns its moves and clicks back into keys. It is made from reports of others and untested on a real TV.
+- **Back** closes a menu because a menu is a `v-dialog`. A browser may also only end the full screen, which then closes the menu or the video.
+- **`TvPlayer` plays without Plyr**, with a `<video>` and lines of its own. Subtitles can be switched off apart from the normal mode, in the cookie `jw_tvSubtitles`.
+- `<html class="tv">` makes all text grow along with the screen. Use `rem`, `vw` and `vh`.
 
 ## Chromecast
 

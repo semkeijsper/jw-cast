@@ -175,7 +175,10 @@ function onEnded() {
   close();
 }
 function togglePlay() {
-  if (media.value?.paused) {
+  if (failed.value || broken.value) {
+    onRetry();
+  }
+  else if (media.value?.paused) {
     // A browser can refuse, and then the button still says play
     media.value.play().catch(() => {});
   }

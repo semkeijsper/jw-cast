@@ -22,9 +22,14 @@ definePageMeta({ key: 'tv' });
 
 const languageStore = useLanguageStore();
 const route = useRoute();
+const router = useRouter();
 const { categories, isEmpty, failed, retry } = useCatalog();
 
-useHead({ htmlAttrs: { class: 'tv' } });
+const isSamsung = /tizen/i.test(navigator.userAgent);
+if (isSamsung) {
+  useSamsungRemote();
+}
+useHead({ htmlAttrs: { class: isSamsung ? 'tv tv--samsung' : 'tv' } });
 
 // Something always has the focus, so that the first press on the remote does something
 function focusFirst() {
@@ -45,15 +50,34 @@ function onKeydown(event: KeyboardEvent) {
     event.stopPropagation();
   }
 }
-onMounted(() => window.addEventListener('keydown', onKeydown, { capture: true }));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture: true }));
+
+// Back closes a menu, but it would leave the site when there is no page of ours
+// below this one. Not before a press, because a browser skips such a page
+function addPageBelow() {
+  if (!history.state.back && !route.params.videoId) {
+    router.push({ path: route.path, force: true });
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown, { capture: true });
+  window.addEventListener('click', addPageBelow, { capture: true, once: true });
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown, { capture: true });
+  window.removeEventListener('click', addPageBelow, { capture: true });
+});
 </script>
 
 <style>
 /* Everything grows along with the screen, seen from the couch */
 .tv {
   overflow: hidden;
-  font-size: max(16px, 1.15vw);
+  font-size: max(10px, 1.15vw);
+}
+.tv--samsung,
+.tv--samsung * {
+  cursor: none !important;
 }
 .tv ::-webkit-scrollbar {
   display: none;
@@ -68,6 +92,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
 .tv :focus:not(input):not([tabindex='-1']) {
   outline: 4px solid #fff;
   outline-offset: 2px;
+}
+.tv .search > .v-overlay__content {
+  width: 92vw !important;
+  max-width: none !important;
+}
+.tv .search input {
+  font-size: 1.2rem;
 }
 .tv-page {
   height: 100vh;

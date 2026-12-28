@@ -3,6 +3,7 @@ import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { browserSetup, resolveLanguages, resolveNames, SITE_LOCALE } from './helpers';
 
+const SAMSUNG = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) 94.0.4606.31/7.0 TV Safari/537.36';
 const LG = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 WebAppManager';
 
 // One visit with nothing but a remote; each spec goes on where the last one ended
@@ -128,5 +129,35 @@ describe('TV mode', async() => {
     await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
     await page.locator('.v-app-bar').waitFor();
     expect(path()).toBe(`/${SITE_LOCALE}`);
+  });
+
+  it('works with a pointer that the arrow keys move, as on a Samsung', async() => {
+    page = await createPage(undefined, { locale: 'nl-NL', userAgent: SAMSUNG, viewport: { width: 1920, height: 1080 } });
+    await page.goto(url('/'));
+    await page.waitForFunction(() => document.activeElement?.matches('.video-card'));
+    const move = async(x: number, y: number) => {
+      await page.mouse.move(x, y, { steps: 3 });
+      await page.waitForTimeout(250);
+    };
+    await move(900, 100);
+    const first = await focused();
+    await move(940, 100);
+    expect(await focused()).not.toBe(first);
+    await move(900, 100);
+    expect(await focused()).toBe(first);
+
+    // Back in a menu stays on the site, also on the first page of a visit
+    await move(900, 60);
+    await move(940, 60);
+    await page.mouse.click(940, 60);
+    await menu().waitFor();
+    await page.goBack();
+    await menu().waitFor({ state: 'detached' });
+    expect(path()).toBe(`/tv/${SITE_LOCALE}`);
+
+    await move(940, 100);
+    await page.mouse.click(940, 100);
+    await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
+    expect(await player()).toMatchObject({ plays: true, fullscreen: true });
   });
 });
