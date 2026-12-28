@@ -174,13 +174,18 @@ onMounted(() => {
   });
   controls.value = player.elements.controls;
   selectSubtitles();
+  // The player of another audio language played when this one replaced it
+  if (playing.value) {
+    video.value!.play().catch(() => {
+      playing.value = false;
+    });
+  }
 });
 
 watch(() => props.subtitleUrl, selectSubtitles, { flush: 'post' });
 
 onBeforeUnmount(() => {
-  playing.value = false;
-  // Not there yet when the TV takes over from a player that another audio language just replaced
+  // Not there yet when it is taken away at once
   if (!player) {
     return;
   }
@@ -212,22 +217,12 @@ watch(() => width.value > height.value, landscape => {
 
 <style>
 .video-player {
-  --fit: cover;
   height: 100%;
-}
-.video-player--fullscreen {
-  --fit: contain;
 }
 .video-player .plyr {
   height: 100%;
   --plyr-font-size-xlarge: 36px;
   --plyr-font-size-large: 22px;
-}
-.video-player video {
-  object-fit: var(--fit);
-}
-.video-player .plyr__poster {
-  background-size: var(--fit);
 }
 /* Plyr does this only when it fills the screen by itself, without the transcript */
 @media (min-width: 1024px) {

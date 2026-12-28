@@ -107,6 +107,22 @@ describe('useMediaItems', () => {
     await subtitlesOf(items, 'pub-a-S.vtt');
   });
 
+  it('says which language has the video without subtitles', async() => {
+    release(['O', 'E']);
+    fetchVideo.mockImplementation(async(code, lank) => makeVideo(lank, {
+      availableLanguages: ['O', 'E'],
+      files: (code === 'E' ? [{ subtitles: { url: 'en.vtt' } }] : [{}]) as Video['files'],
+    }));
+    const items = await open('/en/pub-a');
+    await vi.waitFor(() => expect(items.missingSubtitles.value?.locale).toBe('nl'));
+
+    const named: unknown[] = [];
+    scope.run(() => watch(items.missingSubtitles, language => named.push(language?.locale), { flush: 'sync' }));
+    useLanguageStore().subtitleLanguage = 'en';
+    await subtitlesOf(items, 'en.vtt');
+    expect(named).toEqual([undefined]);
+  });
+
   it('takes the site language for audio that the video lacks', async() => {
     release(['S', 'E']);
     useLanguageStore().videoLanguage = 'nl';
