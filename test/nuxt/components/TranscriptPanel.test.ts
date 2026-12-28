@@ -26,6 +26,7 @@ beforeEach(() => {
 
 afterEach(() => {
   fetchMock.mockReset();
+  clearNuxtData();
 });
 
 async function mountPanel(currentTime: number) {
@@ -55,5 +56,32 @@ describe('TranscriptPanel', () => {
     const wrapper = await mountPanel(0);
     await wrapper.findAll('.cue')[1]!.trigger('click');
     expect(wrapper.emitted('seek')?.[0]).toEqual([2]);
+  });
+
+  it('shows the last subtitles that were asked for, whichever come in first', async() => {
+    const answers: Record<string, (vtt: string) => void> = {};
+    const wrapper = await mountPanel(0);
+    fetchMock.mockImplementation((url: string) => new Promise(resolve => {
+      answers[url] = resolve;
+    }));
+    await wrapper.setProps({ vttUrl: 'slow.vtt' });
+    await wrapper.setProps({ vttUrl: 'fast.vtt' });
+
+    answers['fast.vtt']!(VTT.replace('alpha', 'fast'));
+    await flushPromises();
+    answers['slow.vtt']!(VTT.replace('alpha', 'slow'));
+    await flushPromises();
+    expect(wrapper.find('.cue').text()).toContain('fast');
+  });
+
+  it('offers to try again when the subtitles do not load', async() => {
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const wrapper = await mountPanel(0);
+    expect(wrapper.findAll('.cue')).toHaveLength(0);
+
+    fetchMock.mockResolvedValue(VTT);
+    await wrapper.find('.v-alert button').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('.cue')).toHaveLength(2);
   });
 });

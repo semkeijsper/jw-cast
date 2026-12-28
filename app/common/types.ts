@@ -7,9 +7,6 @@ export interface Language {
   vernacular: string;
   /** Language name in the currently-selected UI language */
   name: string;
-  isLangPair?: boolean;
-  isSignLanguage?: boolean;
-  isRTL?: boolean;
 }
 
 export type Translations = { [key: string]: string };
@@ -22,26 +19,24 @@ export interface SubtitleCue {
 
 export interface Category {
   key: string;
-  type: string;
   name: string;
-  description: string;
   media: Video[];
 }
 
 export interface Video {
   guid: string;
+  /** The same in every language; `videoId` in the URL, `lank` in jw.org's links */
   languageAgnosticNaturalKey: string;
-  naturalKey: string;
-  type: string;
   primaryCategory: string;
   title: string;
-  description: string;
-  firstPublished: string;
-  duration: number;
   durationFormattedHHMM: string;
-  durationFormattedMinSec: string;
   files: MediaFile[];
-  images: Images;
+  images: {
+    lss: { lg: string };
+    /** Missing on a few videos in sign language */
+    wss?: { lg: string };
+  };
+  /** Watchtower codes */
   availableLanguages: string[];
 }
 
@@ -49,23 +44,10 @@ export interface MediaFile {
   progressiveDownloadURL: string;
   checksum: string;
   filesize: number;
-  modifiedDatetime: string;
-  duration: number;
   label: string;
   mimetype: string;
-  subtitled: boolean;
-  subtitles: {
-    url: string;
-    modifiedDatetime: string;
-  };
-}
-
-export interface Images {
-  lss: { lg: string };
-  lsr: { xl: string };
-  pnr: { lg: string };
-  wss: { lg: string; sm: string };
-  sqr: { lg: string };
+  /** Missing when the video has no subtitles, and always at 144p */
+  subtitles?: { url: string };
 }
 
 export interface WhatsAppChannel {

@@ -4,15 +4,16 @@
     :color="subtitleUrl ? 'primary' : undefined"
     :disabled="subtitleUrl === null"
     :loading="loading"
-    :prepend-icon="uiStore.transcriptPanel ? mdiArrowLeft : mdiScriptTextOutline"
-    :variant="uiStore.transcriptPanel ? 'outlined' : 'elevated'"
-    @click="uiStore.setTranscriptPanel(!uiStore.transcriptPanel)"
+    :prepend-icon="isOpen ? mdiArrowLeft : mdiScriptTextOutline"
+    :variant="isOpen ? 'outlined' : 'elevated'"
+    @click="state = isOpen ? 'closed' : 'open'"
   >
     {{ languageStore.t('transcript') }}
   </v-btn>
 </template>
 
 <script setup lang="ts">
+import type { TranscriptState } from '~/features/player/transcript';
 import { mdiArrowLeft, mdiScriptTextOutline } from '@mdi/js';
 
 defineProps<{
@@ -20,6 +21,8 @@ defineProps<{
   subtitleUrl: string | null;
 }>();
 
+const state = defineModel<TranscriptState>({ required: true });
+const isOpen = computed(() => state.value !== 'closed');
+
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
 </script>

@@ -1,17 +1,25 @@
 <template>
   <v-autocomplete
-    v-model="model"
+    ref="field"
     :aria-label="label"
+    :error="failed"
     :item-title="languageLabel"
     item-value="locale"
     :items="items"
-    :messages="message ?? []"
+    :messages="(failed ? languageStore.t('loadFailed') : message) ?? []"
+    :model-value="model"
     :prepend-icon="icon"
-  />
+    @update:model-value="onSelect"
+  >
+    <template v-if="failed" #append>
+      <v-btn :aria-label="languageStore.t('retry')" density="comfortable" :icon="mdiRefresh" @click="emit('retry')" />
+    </template>
+  </v-autocomplete>
 </template>
 
 <script setup lang="ts">
 import type { Language } from '~/common/types';
+import { mdiRefresh } from '@mdi/js';
 
 defineProps<{
   items: Language[];
@@ -20,7 +28,22 @@ defineProps<{
   label: string;
   /** Shown under the field */
   message?: string;
+  /** Shows an error with a retry button */
+  failed?: boolean;
 }>();
 
-const model = defineModel<string>({ required: true });
+const emit = defineEmits<{ retry: [] }>();
+
+const languageStore = useLanguageStore();
+const model = defineModel<string>();
+const field = useTemplateRef<HTMLElement>('field');
+
+function onSelect(locale: string | null) {
+  // Emptying the text field gives null; the last choice stays then
+  if (locale) {
+    model.value = locale;
+    // Puts the keyboard of a phone away
+    nextTick(() => field.value?.blur());
+  }
+}
 </script>

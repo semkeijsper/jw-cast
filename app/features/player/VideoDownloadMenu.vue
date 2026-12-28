@@ -47,14 +47,12 @@ const props = defineProps<{
 }>();
 
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
 
 const jwOrgUrl = computed(() => {
-  const video = uiStore.selectedVideo ?? props.videoMedia;
+  const video = props.videoMedia;
   if (!video) {
     return null;
   }
-  const { locale } = languageStore.siteLanguageInfo;
-  return `https://www.jw.org/finder?locale=${locale}&category=${video.primaryCategory}&lank=${video.languageAgnosticNaturalKey}`;
+  return `https://www.jw.org/finder?locale=${languageStore.siteLanguage}&category=${video.primaryCategory}&lank=${video.languageAgnosticNaturalKey}`;
 });
 </script>

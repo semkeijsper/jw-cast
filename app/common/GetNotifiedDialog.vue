@@ -1,19 +1,26 @@
 <template>
-  <v-dialog v-model="dialog" :fullscreen="xs" max-width="480px">
+  <v-dialog v-if="channel" v-model="dialog" :fullscreen="xs" max-width="480px">
+    <template #activator="{ props: button }">
+      <v-btn v-bind="button" :aria-label="channel.ctaLabel" color="primary" variant="outlined">
+        <v-icon :icon="mdiBell" :start="!xs" />
+        <span class="d-none d-sm-inline">{{ channel.ctaLabel }}</span>
+      </v-btn>
+    </template>
+
     <v-card>
       <v-toolbar color="primary" density="compact">
-        <v-toolbar-title>{{ channel?.ctaLabel }}</v-toolbar-title>
+        <v-toolbar-title>{{ channel.ctaLabel }}</v-toolbar-title>
 
         <template #append>
           <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="dialog = false" />
         </template>
       </v-toolbar>
 
-      <v-card-text v-if="channel" class="pt-6 pb-4 text-body-large">
+      <v-card-text class="pt-6 pb-4 text-body-large">
         {{ channel.description }}
       </v-card-text>
 
-      <v-card-actions v-if="channel" class="pb-4 px-4">
+      <v-card-actions class="pb-4 px-4">
         <v-btn
           color="#25D366"
           :href="channel.link"
@@ -32,16 +39,12 @@
 </template>
 
 <script setup lang="ts">
-import { mdiClose, mdiWhatsapp } from '@mdi/js';
+import { mdiBell, mdiClose, mdiWhatsapp } from '@mdi/js';
+import { whatsappChannels } from '~/config/whatsappChannels';
 
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
 const { xs } = useDisplay();
 
-const dialog = computed({
-  get: () => uiStore.getNotifiedDialog,
-  set: v => uiStore.setGetNotifiedDialog(v),
-});
-
-const channel = computed(() => languageStore.whatsappChannel);
+const dialog = ref(false);
+const channel = computed(() => whatsappChannels[languageStore.siteLanguage]);
 </script>

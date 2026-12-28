@@ -6,6 +6,11 @@
     scrollable
     transition="dialog-bottom-transition"
   >
+    <template #activator="{ props: button }">
+      <v-btn v-if="xs" v-bind="button" :aria-label="languageStore.t('lnkSearch')" :icon="mdiMagnify" />
+      <v-btn v-else v-bind="button" :prepend-icon="mdiMagnify">{{ languageStore.t('lnkSearch') }}</v-btn>
+    </template>
+
     <v-card class="d-flex flex-column">
       <v-toolbar class="flex-grow-0" color="primary">
         <!-- Search input -->
@@ -88,9 +93,9 @@
             sm="6"
           >
             <VideoCard
+              :lank="result.lank"
               :src="result.image.url"
               :title="result.title"
-              @click="onClickResult(result)"
             />
           </v-col>
         </v-row>
@@ -127,12 +132,13 @@ import { mdiClose, mdiMagnify, mdiSort } from '@mdi/js';
 import { FetchError } from 'ofetch';
 
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
-const { smAndDown } = useDisplay();
+const router = useRouter();
+const { smAndDown, xs } = useDisplay();
 
 const LIMIT = 12;
 const DEBOUNCE_MS = 400;
 
+const dialog = ref(false);
 const jwt = ref('');
 const sort = ref('rel');
 const sortKeys = ['rel', 'newest', 'oldest'];
@@ -151,11 +157,6 @@ const scrollEl = ref<{ $el: HTMLElement } | null>(null);
 function resetScroll() {
   scrollEl.value?.$el?.scrollTo({ top: 0 });
 }
-
-const dialog = computed({
-  get: () => uiStore.searchDialog,
-  set: v => uiStore.setSearchDialog(v),
-});
 
 // Debounced query setter
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -214,24 +215,6 @@ async function loadToken() {
   jwt.value = await fetchToken();
 }
 
-async function fetchVideo(langCode: string | undefined, lank: string | undefined) {
-  if (!langCode || !lank) {
-    hasError.value = true;
-    return;
-  }
-  try {
-    const video = await fetchMediaItem(langCode, lank);
-    if (!video) {
-      hasError.value = true;
-      return;
-    }
-    uiStore.openVideo(video);
-  }
-  catch {
-    hasError.value = true;
-  }
-}
-
 // Guards against a slow earlier response overwriting a newer one
 // (page/sort changes bypass the debounce and can race)
 let requestId = 0;
@@ -249,7 +232,7 @@ async function fetchResponse(query: string, { append = false, retried = false } 
   hasError.value = false;
   try {
     const data = await fetchSearch(
-      languageStore.siteLanguageInfo.code,
+      languageStore.siteCode!,
       query,
       { sort: sort.value, offset: offset.value, limit: LIMIT },
       jwt.value,
@@ -294,10 +277,6 @@ async function fetchResponse(query: string, { append = false, retried = false } 
   }
 }
 
-function onClickResult(result: SearchResult) {
-  fetchVideo(languageStore.siteLanguageInfo.code, result.lank);
-}
-
 watch(searchQuery, async value => {
   if (!value) {
     response.value = null;
@@ -310,13 +289,12 @@ watch(searchQuery, async value => {
   // Pasted jw.org finder / media-items link → open that video directly
   const parsed = parseVideoLink(value);
   if (parsed.kind === 'finder' || parsed.kind === 'mediaitems') {
-    const lang = 'wtlocale' in parsed && parsed.wtlocale
-      ? parsed.wtlocale
-      : languageStore.findLanguageByLocale(parsed.locale)?.code;
-    await fetchVideo(lang, parsed.lank);
-    // Keep the query (and the error alert) when the link failed to resolve
-    if (!hasError.value) {
+    if (parsed.lank) {
+      router.push({ params: { videoId: parsed.lank } });
       searchQuery.value = '';
+    }
+    else {
+      hasError.value = true;
     }
     return;
   }
@@ -332,7 +310,7 @@ watch(sort, () => {
 });
 
 watch(
-  () => languageStore.siteLanguageInfo,
+  () => languageStore.siteLanguage,
   () => {
     searchQuery.value = '';
     response.value = null;
@@ -344,14 +322,11 @@ watch(
 
 // Fetch the JWT lazily on first open instead of on app start; the 401
 // retry in fetchResponse covers expiry
-watch(
-  () => uiStore.searchDialog,
-  open => {
-    if (open && !jwt.value) {
-      loadToken().catch(() => {});
-    }
-  },
-);
+watch(dialog, open => {
+  if (open && !jwt.value) {
+    loadToken().catch(() => {});
+  }
+});
 </script>
 
 <style scoped>

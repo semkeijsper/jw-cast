@@ -1,39 +1,51 @@
 import type { Category, Language, MediaFile, Translations, Video } from '~/common/types';
 
-export const MEDIATOR_URL = 'https://b.jw-cdn.org/apis/mediator/v1';
+function mediator<T>(path: string, query?: object) {
+  return $fetch<T>(`https://b.jw-cdn.org/apis/mediator/v1/${path}`, { query: { clientType: 'www', ...query } });
+}
 
+// The videos of the catalog, by language and key. A category holds them
+// complete, so opening one needs no request
+const catalog = new Map<string, Video>();
+
+/** All languages, with their names written in the language `code`; `-` writes each in its own */
 export async function fetchLanguages(code: string): Promise<Language[]> {
-  const { languages } = await $fetch<{ languages: Language[] }>(
-    `${MEDIATOR_URL}/languages/${code}/all?clientType=www`,
-  );
-  return languages;
+  return (await mediator<{ languages: Language[] }>(`languages/${code}/all`)).languages;
 }
 
-export async function fetchTranslations(code: string): Promise<Translations | undefined> {
-  const response = await $fetch<{ translations: { [key: string]: Translations } }>(
-    `${MEDIATOR_URL}/translations/${code}`,
-  );
-  return response.translations[code];
+export async function fetchTranslations(code: string): Promise<Translations> {
+  return (await mediator<{ translations: Record<string, Translations> }>(`translations/${code}`)).translations[code]!;
 }
 
-export async function fetchCategory(code: string, name: string, limit?: number): Promise<Category> {
-  const base = `${MEDIATOR_URL}/categories/${code}/${name}?detailed=1&clientType=www`;
-  const url = limit ? `${base}&limit=${limit}` : base;
-  return (await $fetch<{ category: Category }>(url)).category;
+/** Null when jw.org does not have the category in this language */
+export async function fetchCategory(code: string, name: string, limit?: number): Promise<Category | null> {
+  try {
+    const { category } = await mediator<{ category: Category }>(`categories/${code}/${name}`, { detailed: 1, limit });
+    for (const video of category.media) {
+      catalog.set(`${code}/${video.languageAgnosticNaturalKey}`, video);
+    }
+    return category;
+  }
+  catch (error) {
+    if ((error as { status?: number }).status === 404) {
+      return null;
+    }
+    throw error;
+  }
 }
 
-export async function fetchMediaItem(langCode: string, lank: string): Promise<Video | undefined> {
-  const { media } = await $fetch<{ media: Video[] }>(
-    `${MEDIATOR_URL}/media-items/${langCode}/${lank}?clientType=www`,
-  );
-  return media[0];
+/** Null when the video does not exist in this language */
+export async function fetchVideo(code: string, lank: string): Promise<Video | null> {
+  return catalog.get(`${code}/${lank}`)
+    ?? (await mediator<{ media: Video[] }>(`media-items/${code}/${encodeURIComponent(lank)}`)).media[0]
+    ?? null;
 }
 
 // 144p exists only as a low-bandwidth fallback; hide it from download/cast pickers
-export function downloadableFiles(video: Video | null): MediaFile[] {
+export function downloadableFiles(video: Video | null | undefined): MediaFile[] {
   return video?.files.filter(f => f.label !== '144p') ?? [];
 }
 
-export function bestFile(video: Video | null): MediaFile | undefined {
+export function bestFile(video: Video | null | undefined): MediaFile | undefined {
   return downloadableFiles(video).at(-1);
 }

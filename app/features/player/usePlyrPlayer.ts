@@ -1,6 +1,7 @@
 import type Plyr from 'plyr';
 import type { Ref } from 'vue';
 import type { Language, Video } from '~/common/types';
+import type { TranscriptState } from '~/features/player/transcript';
 import { mdiScriptTextOutline } from '@mdi/js';
 
 /**
@@ -23,11 +24,11 @@ export function usePlyrPlayer(
     poster: Ref<string | undefined>;
     // Resolved against the video, not the raw preference — the track labels and
     // srclangs have to name the language the .vtt is actually in
-    videoLanguage: Ref<Language>;
-    subtitleLanguage: Ref<Language>;
+    audioLanguage: Ref<Language | undefined>;
+    subtitleLanguage: Ref<Language | undefined>;
+    transcript: Ref<TranscriptState>;
   },
 ) {
-  const uiStore = useUiStore();
   const playback = usePlaybackStore();
   const { smAndDown } = useDisplay();
 
@@ -96,10 +97,10 @@ export function usePlyrPlayer(
       sourceEl.setAttribute('size', String(Number.parseInt(file.label, 10)));
       videoEl.append(sourceEl);
     }
-    if (source.captionUrl.value) {
-      videoEl.append(trackEl('captions', source.videoLanguage.value, source.captionUrl.value));
+    if (source.captionUrl.value && source.audioLanguage.value) {
+      videoEl.append(trackEl('captions', source.audioLanguage.value, source.captionUrl.value));
     }
-    if (source.subtitleUrl.value) {
+    if (source.subtitleUrl.value && source.subtitleLanguage.value) {
       videoEl.append(trackEl('subtitles', source.subtitleLanguage.value, source.subtitleUrl.value));
     }
 
@@ -126,7 +127,7 @@ export function usePlyrPlayer(
         'captions', 'settings', 'pip', 'airplay', 'fullscreen',
       ],
       quality: { default: 1080, options: [1080, 720, 480, 360, 240] },
-      captions: { active: true, language: source.subtitleLanguage.value.locale, update: true },
+      captions: { active: true, language: source.subtitleLanguage.value?.locale, update: true },
       // Few enough options that the settings menu can't soft-lock
       speed: { selected: 1, options: [0.75, 1, 1.25, 1.5] },
       // Fullscreen the whole row so the transcript panel stays visible (desktop)
@@ -161,12 +162,14 @@ export function usePlyrPlayer(
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'plyr__controls__item plyr__control plyr__control--transcript';
-    btn.setAttribute('aria-pressed', String(uiStore.transcriptPanel));
+    btn.setAttribute('aria-pressed', String(source.transcript.value !== 'closed'));
     btn.innerHTML
       = `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">`
         + `<path fill="currentColor" d="${mdiScriptTextOutline}"/></svg>`
         + '<span class="plyr__sr-only">Transcript</span>';
-    btn.addEventListener('click', () => uiStore.setTranscriptPanel(!uiStore.transcriptPanel));
+    btn.addEventListener('click', () => {
+      source.transcript.value = source.transcript.value === 'closed' ? 'open' : 'closed';
+    });
     const fullscreenBtn = player.elements.buttons.fullscreen;
     if (fullscreenBtn && fullscreenBtn.parentElement === controls) {
       fullscreenBtn.before(btn);
@@ -176,18 +179,18 @@ export function usePlyrPlayer(
     }
   }
 
-  watch(() => uiStore.transcriptPanel, open => {
+  watch(source.transcript, state => {
     player?.elements.controls
       ?.querySelector('.plyr__control--transcript')
-      ?.setAttribute('aria-pressed', String(open));
+      ?.setAttribute('aria-pressed', String(state !== 'closed'));
   });
 
   // Plyr persists the last caption language it was told about (localStorage)
   // and that stored value wins over config.captions.language on every setup,
   // so the selected subtitle language has to be re-asserted rather than assumed.
   function syncCaptionLanguage() {
-    const locale = source.subtitleLanguage.value.locale;
-    if (!player || !source.subtitleUrl.value) {
+    const locale = source.subtitleLanguage.value?.locale;
+    if (!player || !locale || !source.subtitleUrl.value) {
       return;
     }
     // Plyr leaves captions.currentTrack pointing at a stale index when the
@@ -241,7 +244,8 @@ export function usePlyrPlayer(
       t.remove();
     }
 
-    if (!url) {
+    const language = source.subtitleLanguage.value;
+    if (!url || !language) {
       setTimeout(() => {
         captionsEnabled = wanted;
       });
@@ -255,7 +259,7 @@ export function usePlyrPlayer(
       captionsEnabled = wanted;
       syncCaptionLanguage();
     }, { once: true });
-    media.append(trackEl('subtitles', source.subtitleLanguage.value, url));
+    media.append(trackEl('subtitles', language, url));
   });
 
   // Escape while in fullscreen should only exit fullscreen (browser default),

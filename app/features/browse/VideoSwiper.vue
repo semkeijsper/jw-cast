@@ -11,9 +11,9 @@
     <SwiperSlide v-for="video in videos" :key="video.guid">
       <VideoCard
         class="mb-4"
+        :lank="video.languageAgnosticNaturalKey"
         :src="video.images.lss.lg"
         :title="video.title"
-        @click="uiStore.openVideo(video)"
       />
     </SwiperSlide>
   </Swiper>
@@ -27,7 +27,6 @@ import { Swiper, SwiperSlide } from 'swiper/vue';
 
 defineProps<{ videos: Video[] }>();
 
-const uiStore = useUiStore();
 const { mdAndUp } = useDisplay();
 
 const modules = [Navigation, Scrollbar, FreeMode];

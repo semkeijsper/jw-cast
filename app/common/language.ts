@@ -1,107 +1,78 @@
-import type { Language, Translations } from '~/common/types';
-import { tutorialSteps } from '~/config/tutorialSteps';
+import type { Translations } from '~/common/types';
+import { supportedLanguages } from '~/config/languages';
 import { uiStrings } from '~/config/uiStrings';
-import { whatsappChannels } from '~/config/whatsappChannels';
+
+const pinned = ['en', 'nl'];
 
 export const useLanguageStore = defineStore('language', () => {
-  // Seeded with Dutch + English; expanded by the page's language fetch
-  const languages = ref<Language[]>([
-    { code: 'O', locale: 'nl', vernacular: 'Nederlands', name: 'Nederlands' },
-    { code: 'E', locale: 'en', vernacular: 'English', name: 'Engels' },
-  ]);
+  const route = useRoute();
+  const siteLanguage = computed(() => String(route.params.language));
 
-  const translations = ref<Translations>({});
-  const siteLanguage = ref('nl');
+  // The last list that came in, so that a failed request takes no language away
+  const languages = shallowRef(supportedLanguages);
+  const siteCode = computed(() => findLanguage(siteLanguage.value)?.code);
 
-  // Legacy cookies from before pinia-plugin-persistedstate; read-only fallback
-  // so previously saved selections survive. Persistence itself is handled by
-  // the `persist` option below.
-  const videoLanguageCookie = useCookie<string>('jw_videoLanguage');
-  const subtitleLanguageCookie = useCookie<string>('jw_subtitleLanguage');
-  const videoLanguage = ref(videoLanguageCookie.value || 'en');
-  const subtitleLanguage = ref(subtitleLanguageCookie.value || 'nl');
-
-  // Resolved Language objects for the selected locales. `languages` is seeded
-  // non-empty and only ever replaced with fetched lists, so the [0] fallback
-  // always exists — typed as Language so call sites need no assertions.
-  const siteLanguageInfo = computed<Language>(
-    () => languages.value.find(l => l.locale === siteLanguage.value) ?? languages.value[0]!,
+  // The names are written in the site language. The code of a language the site
+  // is not translated into has to be looked up first, in the list called `-`
+  const list = useAsyncData(
+    () => `languages/${siteCode.value ?? '-'}`,
+    () => fetchLanguages(siteCode.value ?? '-'),
   );
-  const videoLanguageInfo = computed<Language>(
-    () =>
-      languages.value.find(l => l.locale === videoLanguage.value)
-      ?? languages.value.find(l => l.locale === 'en')
-      ?? languages.value[0]!,
-  );
-  const subtitleLanguageInfo = computed<Language>(
-    () =>
-      languages.value.find(l => l.locale === subtitleLanguage.value)
-      ?? languages.value.find(l => l.locale === 'nl')
-      ?? languages.value[0]!,
+  watch(list.data, all => {
+    if (all) {
+      languages.value = all.toSorted((a, b) => pinned.indexOf(b.locale) - pinned.indexOf(a.locale));
+    }
+  }, { flush: 'sync' });
+  const isUnknown = computed(() => list.status.value === 'success' && !siteCode.value);
+
+  const texts = useAsyncData(
+    () => `translations/${siteCode.value}`,
+    async(): Promise<Translations> => (siteCode.value ? fetchTranslations(siteCode.value) : {}),
+    { default: (): Translations => ({}) },
   );
 
-  const whatsappChannel = computed(() => whatsappChannels[siteLanguage.value]);
+  const isLoading = computed(() => list.status.value === 'pending');
+  const failed = computed(() => !!(list.error.value ?? texts.error.value));
+  function retry() {
+    for (const request of [list, texts]) {
+      if (request.error.value) {
+        request.refresh();
+      }
+    }
+  }
 
-  const tutorialSteps_ = computed(() => tutorialSteps[siteLanguage.value] ?? tutorialSteps.en!);
+  // The Vue 2 site's own cookies, so that its visitors keep their choice. Empty
+  // until somebody chooses
+  const cookie = { maxAge: 365 * 24 * 60 * 60, refresh: true };
+  const videoLanguage = useCookie<string | undefined>('jw_videoLanguage', cookie);
+  const subtitleLanguage = useCookie<string | undefined>('jw_subtitleLanguage', cookie);
+  // Safari drops a cookie a week after it was written, so each visit writes them again
+  triggerRef(videoLanguage);
+  triggerRef(subtitleLanguage);
 
-  // UI string resolution: jw.org API translation → local dict → English
+  function findLanguage(locale: string) {
+    return languages.value.find(l => l.locale === locale);
+  }
+
+  /** jw.org's text, or else ours, or else English. Empty while jw.org's may still come */
   function t(key: string): string {
-    return translations.value[key]
+    return texts.data.value[key]
       ?? uiStrings[siteLanguage.value]?.[key]
-      ?? uiStrings.en![key]
-      ?? key;
-  }
-
-  function findLanguageByCode(code: string | undefined) {
-    return languages.value.find(l => l.code === code);
-  }
-
-  function findLanguageByLocale(locale: string | undefined) {
-    return languages.value.find(l => l.locale === locale?.replace('-', '_'));
-  }
-
-  // Mutations
-  function setLanguages(value: Language[]) {
-    languages.value = value;
-  }
-  function setTranslations(value: Translations) {
-    translations.value = value;
-  }
-  function setSiteLanguage(value: string) {
-    siteLanguage.value = value;
-  }
-  function setVideoLanguage(value: string) {
-    videoLanguage.value = value;
-  }
-  function setSubtitleLanguage(value: string) {
-    subtitleLanguage.value = value;
+      ?? (texts.status.value === 'pending' ? '' : uiStrings.en![key] ?? key);
   }
 
   return {
-    languages,
-    translations,
     siteLanguage,
+    siteCode,
+    isUnknown,
+    languages,
+    translations: texts.data,
+    isLoading,
+    failed,
+    retry,
     videoLanguage,
     subtitleLanguage,
-    siteLanguageInfo,
-    videoLanguageInfo,
-    subtitleLanguageInfo,
-    whatsappChannel,
-    tutorialSteps: tutorialSteps_,
+    findLanguage,
     t,
-    findLanguageByCode,
-    findLanguageByLocale,
-    setLanguages,
-    setTranslations,
-    setSiteLanguage,
-    setVideoLanguage,
-    setSubtitleLanguage,
   };
-}, {
-  persist: {
-    // Pinned to the pre-split store id so the existing cookie keeps working;
-    // the persisted field names must not change either
-    key: 'app',
-    pick: ['videoLanguage', 'subtitleLanguage'],
-  },
 });

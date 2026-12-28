@@ -1,5 +1,5 @@
 <template>
-  <v-card class="video-card" rounded @click="emit('click')">
+  <v-card class="video-card" rounded :to="{ params: { videoId: lank } }">
     <v-img :aspect-ratio="2 / 1" cover :src="src">
       <div class="image-overlay d-flex align-end">
         <v-card-title class="video-title">
@@ -11,14 +11,11 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ src: string; title: string }>();
-
-const emit = defineEmits<{ click: [] }>();
+defineProps<{ lank: string; src: string; title: string }>();
 </script>
 
 <style scoped>
 .video-card {
-  cursor: pointer;
   transition: box-shadow 0.2s;
 }
 .video-card:hover {

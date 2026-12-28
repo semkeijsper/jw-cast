@@ -1,7 +1,6 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useUiStore } from '~/common/ui';
 import * as searchApi from '~/features/search/searchApi';
 import SearchDialog from '~/features/search/SearchDialog.vue';
 
@@ -15,12 +14,10 @@ afterEach(() => vi.clearAllMocks());
 
 describe('SearchDialog', () => {
   it('fetches the search token lazily when the dialog first opens', async() => {
-    await mountSuspended(SearchDialog);
-    const ui = useUiStore();
-
+    const wrapper = await mountSuspended(SearchDialog);
     expect(searchApi.fetchToken).not.toHaveBeenCalled();
 
-    ui.setSearchDialog(true);
+    await wrapper.find('button').trigger('click');
     await flushPromises();
 
     expect(searchApi.fetchToken).toHaveBeenCalledOnce();
