@@ -1,8 +1,13 @@
-import type { Translations } from '~/common/types';
-import { supportedLanguages } from '~/config/languages';
-import { uiStrings } from '~/config/uiStrings';
+import type { Language, Translations } from '~/common/types';
+import type { TextKey } from '~/config/locales';
+import { locales } from '~/config/locales';
 
 const pinned = ['en', 'nl'];
+
+// With their codes known here, the catalog does not wait for jw.org's list of
+// 1,100 languages
+export const supportedLanguages: Language[] = Object.entries(locales)
+  .map(([locale, { code, name }]) => ({ locale, code, name, vernacular: name }));
 
 export const useLanguageStore = defineStore('language', () => {
   const route = useRoute();
@@ -54,11 +59,11 @@ export const useLanguageStore = defineStore('language', () => {
     return languages.value.find(l => l.locale === locale);
   }
 
-  /** jw.org's text, or else ours, or else English. Empty while jw.org's may still come */
-  function t(key: string): string {
-    return texts.data.value[key]
-      ?? uiStrings[siteLanguage.value]?.[key]
-      ?? (texts.status.value === 'pending' ? '' : uiStrings.en![key] ?? key);
+  /** Our text, or else jw.org's, or else English. Empty while jw.org's may still come */
+  function t(key: TextKey): string {
+    return locales[siteLanguage.value]?.[key]
+      ?? texts.data.value[key]
+      ?? (texts.status.value === 'pending' ? '' : locales.en[key]);
   }
 
   return {
@@ -66,7 +71,6 @@ export const useLanguageStore = defineStore('language', () => {
     siteCode,
     isUnknown,
     languages,
-    translations: texts.data,
     isLoading,
     failed,
     retry,

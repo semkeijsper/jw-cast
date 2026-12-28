@@ -11,12 +11,12 @@ export const tutorialSteps: Record<string, { icon: string; title: string; body: 
     {
       icon: mdiPlayCircleOutline,
       title: 'Open een video',
-      body: 'Klik op een video die je wilt bekijken om de speler te openen. Via de downloadknop in de titelbalk kan je de video- en ondertitelbestanden downloaden.',
+      body: 'Klik op een video die je wilt bekijken om de speler te openen. Via de downloadknop in de titelbalk kun je de video- en ondertitelbestanden downloaden.',
     },
     {
       icon: mdiClosedCaptionOutline,
       title: 'Audio en ondertiteling apart',
-      body: 'Onder de video kan je de audiotaal en de ondertitel los van elkaar instellen. Zo kan je bijvoorbeeld de Broadcasting in het Engels bekijken met Nederlandse ondertiteling!',
+      body: 'Onder de video kun je de audiotaal en de taal van de ondertiteling los van elkaar instellen. Zo kun je bijvoorbeeld de Broadcasting in het Engels bekijken met Nederlandse ondertiteling.',
     },
     {
       icon: mdiTextBoxSearchOutline,
@@ -43,7 +43,7 @@ export const tutorialSteps: Record<string, { icon: string; title: string; body: 
     {
       icon: mdiClosedCaptionOutline,
       title: 'Audio and subtitles separately',
-      body: 'Below the video you can set the audio language and the subtitles independently.',
+      body: 'Below the video you can set the audio language and the subtitle language independently. For example, watch the Broadcasting in English with subtitles in your own language.',
     },
     {
       icon: mdiTextBoxSearchOutline,

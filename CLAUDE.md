@@ -126,18 +126,16 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 
 ## UI Strings
 
-`config/uiStrings.ts` holds locally-owned shell strings, keyed by **locale** (the `Language.locale` string, e.g. `en`, `nl`, `es`, `cmn_hans` — the same value stored as `siteLanguage`). `languageStore.t(key)` resolves: jw.org API translation → `uiStrings[locale]` → `uiStrings.en` → the key itself. It is empty while jw.org's translations are on their way, so that no English shows first. Never hardcode user-facing strings in components — add a key to the dictionary.
+`config/locales.ts` has one block per language that the site is translated into: its jw.org code and name, our own texts, and the title and description for search engines.
 
-**Key overlap with jw.org's translation API.** Many of our keys are *exact jw.org translation-key names* — `lnkSearch`, `btnDownload`, `hdgSubtitles`, `btnPlay`, `btnPlayWithSubtitles`, `btnPlayWithoutSubtitles`, `lnkHome`, `searchResultsCountText`, `noSearchResultsText`, `refineSearchResultsText`. For those, `t()` returns the fetched jw.org translation at runtime for **every** language, so they don't need per-locale entries. (Confirm a jw key exists before relying on this: `GET /translations/E` returns ~160 keys; grep it.)
+- `languageStore.t(key)` gives our own text, or else jw.org's from `GET /translations/<code>`, or else the English one. Never hardcode a text in a component.
+- **Look for a jw.org text first.** Its keys go in `jwTexts` with jw.org's English text. Only what jw.org lacks goes in `OwnTexts`, in every language.
+- A mistyped key or a missing text fails the type check. `test/unit/locales.test.ts` fails on a text that nothing uses, and the browser suite on a key that jw.org dropped.
+- jw.org's `hdg…` and `ttl…` keys are headings of its own pages and can mean something else in another language: check the 15 languages before using one.
+- jw.org's placeholders look like `%1$s`; `t()` leaves them in.
+- The guide (`config/tutorialSteps.ts`) and the WhatsApp channels are in Dutch and English only.
 
-Consequences for adding a locale block:
-- **`en` is the fallback of last resort and MUST stay complete** — including the jw-overlap keys above. If the translations fetch fails, `en` is all that's left; a missing key would render the raw key string.
-- **Every other locale block only carries what jw.org does NOT provide**: the bespoke shell copy (`guide`, `searchPlaceholder`, `searchFailed`, `loadFailed`, `retry`, `noTranscript`, `noResults`, `transcript`, `copy`). Do not re-add jw-overlap keys to non-`en` blocks — they're redundant (runtime covers them, `en` covers failure).
-- jw's positional placeholders are Java-style `%1$s`; `t()` does **no** interpolation — components substitute.
-
-**Locale coverage is traffic-driven, not publisher-driven.** Blocks currently cover `en, nl, es, pt, fr, de, it, ja, ko, ru, pl, tl, cmn_hans, da, fi` (~96–97% of actual site users per analytics; Netherlands dominates, then IT/US/BE/CL/CN/DK). When extending, check real analytics — the biggest remaining gap is Hebrew (Israel), which is RTL and needs `isRTL` layout work. Language → jw `code`/`locale` mapping comes from `GET /languages/E/all` (e.g. Spanish=`S`/`es`, Portuguese-Brazil=`T`/`pt`, Chinese-Mandarin-Simplified=`CHS`/`cmn_hans`).
-
-Note: the Guide button resolves specially in `TutorialDialog.vue` (`uiStrings[locale]?.guide ?? translations.lnkHelpView ?? uiStrings.en.guide`) — a bespoke `guide` entry wins over jw's `lnkHelpView`.
+A block gives a language a page, a sitemap entry and links from the other languages by itself. Pick languages by the site's own statistics: the 15 cover about 96% of its visitors, and Hebrew is the largest one missing, which needs a right-to-left layout. Every other language of jw.org works too, with English for our own texts.
 
 ### Text on the screen
 
@@ -160,14 +158,10 @@ A video opens through a link to `/:language/:videoId` (`{ params: { videoId } }`
 
 ## SEO / Prerendering
 
-The app stays `ssr: false`, but `nitro.prerender.routes` emits a static HTML shell per language route (`/`, plus the locales in `prerenderLocales`, kept in sync with `public/sitemap.xml`). Point of this is **not** rendered content — with `ssr: false` the shells contain no markup and page-level `useHead` never runs. It is that GitHub Pages answers `/:language` with a real 200 + full head instead of falling through to `public/404.html`, which carries no meta at all. Social crawlers (WhatsApp, Facebook, X) never execute JS, so without a shell a shared deep link has no preview.
+Search engines and link previews get a real page per language (`/`, `/nl`, …), made at build time. It has no content, because the app renders in the browser: it is there for the 200 and the tags in its head.
 
-- `config/seoMeta.ts` — locale-keyed `{ title, description }`, `SITE_URL`, `prerenderLocales`, `htmlLangOf` (locale → BCP 47, e.g. `cmn_hans` → `zh-hans`). Locales without an entry fall back to `en`. **No `~`/`@` imports** — nuxt.config loads this file outside the app's alias resolution. `SITE_URL` reads `process.env.NUXT_PUBLIC_SITE_URL` (see Staging).
-- `build/prerender-seo.ts` — `applyPrerenderSeo(html, route, base)`, called from the `prerender:generate` nitro hook in `nuxt.config.ts`. Rewrites `<title>`, description, `og:*`/`twitter:*`, `<html lang>`, canonical and hreflang alternates per locale. Strips `base` off the route before reading the locale (staging routes arrive as `/jw-cast-staging/nl`). Skips `/200.html` (fallback shell — a pinned canonical would be wrong) and treats `/index.html` as `/` (nitro prerenders the root twice; the second pass would otherwise overwrite the patched file).
-- Prerender routes are built as `` `${baseURL}${locale}` `` — nitro fetches them origin-absolute, so without the base the app just redirects and nitro saves a redirect stub instead of a shell.
-- The page (`[language]/[[videoId]].vue`) sets the same values via `useHead` so client-side language switches stay in sync.
-- Video routes are deliberately **not** prerendered: unbounded, and the content is jw.org's canonical material.
-- **Four lists are kept identical:** `prerenderLocales`, the `seoMeta` blocks, `config/uiStrings.ts` blocks, and `public/sitemap.xml`. A locale is only advertised once it has real translated copy — no half-supported locales getting English meta. Adding one means all four, plus a `bcp47` entry in `seoMeta.ts` if the locale isn't already a valid BCP 47 tag. Locales outside the set still route and work at runtime (jw.org supplies the content strings); they just get no shell, no sitemap entry, and English `seoMeta` fallback.
+- `build/page-head.ts` adds the tags that differ per language and writes the sitemap. Tags that are the same everywhere are in `nuxt.config.ts`; the page itself only sets the title and `<html lang>`.
+- Videos have no page of their own: there are too many, and the content is jw.org's.
 
 ## API Integration
 
@@ -185,27 +179,17 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 
 ## Chromecast
 
-`features/cast/useCast.ts` wraps the Google Cast Web Sender SDK (types in `features/cast/types.ts`) on the **Default Media Receiver** (`CC1AD845`, no app registration). State and functions are module-level singletons; `useCast()` just hands them out.
+`features/cast/useCast.ts` wraps Google's Cast SDK on the Default Media Receiver, which needs no registration. Google's documentation is vague on what matters: `docs/chromecast.md` has what its scripts and Chromium really do. Read it before a change, and check a new assumption there and not in a fake.
 
-**The receiver is the source of truth.** `sync()` runs on every SDK event (`RemotePlayerController` `ANY_CHANGE`, `SESSION_STATE_CHANGED`) and recomputes the store's `cast` from `getCurrentSession()?.getMediaSession()`: a media session becomes a `CastPlayback`, none means `null`. The video's identity rides along in `MediaInfo.customData.videoKey`, and title, captions, position, duration and paused are read back off the media session. The only state `useCast` owns is `loading` — the gap between calling `loadMedia` and the receiver reporting it, during which `cast.loading` is true and `sync()` leaves it alone. Do not add state that mirrors the SDK (pending videos, persisted session breadcrumbs): each one is a place for the app and the receiver to disagree. `isConnected` is recomputed in `sync()` like everything else; while it is true without media (a finished video, a rejoined receiver that is idle) `CastBar` shows the device with a stop button.
+- **The TV is the source of truth.** `sync()` runs on every event of the SDK and makes `playback.cast` anew: what plays comes from the media session, and position, pause and volume from the SDK's `RemotePlayer`, which has what we asked for before the TV confirms it. The video travels along as `customData.videoKey`, so a reload, a second tab and a later visit know what plays. Keep no copy of what the SDK knows. The one state of our own is `cast.loading`, from the request until the TV reports the video.
+- **Never branch on which event a session starts with.** It differs per browser. `requestSession()` waits for the event instead of the SDK's promise, which can stay pending.
+- **A connected TV is where videos play.** `VideoDialog` then shows the name of the TV with a play button, or the connected icon when the open video plays there. A session that turns up while a video plays here (a rejoin, a cast from another tab) leaves that video alone (`keepLocal`).
+- **Until there is a session nothing changes here**, so closing the device picker is harmless. The TV starts at `playback.position`, or where it was when it gets another quality of the same video. When the cast ends, the local player goes on from the last position of the TV.
+- **A session without media** (the video ended, or the TV was joined idle) keeps `CastBar`, with a button to disconnect.
+- **Rejoining** uses the session id in `localStorage` (`castSessionId`): on load, 3 seconds later, and when the page becomes visible again. `requestSessionById` joins without a picker while the browser still holds the session, and does nothing otherwise. A joined TV is silent until `requestStatus()` asks what it plays. **There is no button to reconnect, on purpose:** the picker restarts a TV that is playing and stops its video.
+- **`?castdebug`** in the address, or `localStorage.castDebug`, shows a panel with a log to copy, because a phone has no console. It is for finding faults, so its text is untranslated. It stays until rejoining is confirmed on a real Chromecast.
 
-Things verified against the SDK source (`cast_sender.js`, `cast_framework.js`, `eureka/clank/cast_sender.js`) — check there before trusting the docs:
-
-- **Readiness.** The loader captures `window.__onGCastApiAvailable` once, replaces it with a two-tick counter (framework `onload` + the sender script's own call) and invokes the captured callback with `true` when both land. `initCast()` sets that callback and then loads the script. Nothing else may assign the global.
-- **`requestSession()` resolves after the session exists** (`getCurrentSession()` is set and the state event dispatched before it settles), with `null`; it rejects with a `chrome.cast.ErrorCode`, `'cancel'` for a dismissed picker. `castMedia` still races it against the session event, because the legacy SDK's `new_session` handler falls through to the join listener when it has no pending request on record, in which case the promise never settles.
-- **`SESSION_STARTING` only fires after a receiver action**, which Chrome on Android does not send — there a session the user just started reports `SESSION_RESUMED`. Nothing may depend on `SESSION_STARTING`/`SESSION_STARTED` specifically.
-- **`RemotePlayer.isMediaLoaded` is `playerState != IDLE`**, so it blinks during loads; the media session is the stable signal.
-- **A joined session is silent until asked.** `getMediaSession()` reads a list filled from MEDIA_STATUS broadcasts, which the receiver sends on state changes only. `requestStatus()` sends `GET_STATUS` on `urn:x-cast:com.google.cast.media` (once more after 2 s) whenever a session appears without media; the reply flows through the normal events into `sync()`. That is the whole of reload-mid-cast support, and it works in a second tab too.
-
-**Exclusive playback:** a connected TV is where videos play. While a session exists (`isConnected`), `VideoDialog` drops the local player and shows a poster placeholder with the device name: a play button that casts the best quality (`bestFile`) when the receiver is not playing the open video, the connected icon when it is (`CastBar` carries the controls). A session that turns up while a video is playing locally (a rejoin, a cast from another tab) leaves that player alone (`keepLocal`). `cast` is only set once a session exists, so the device picker never disturbs local playback and cancelling it changes nothing. The handoff position is `playback.position` at that moment (or the receiver's own position when recasting the same video), sent as `LoadRequest.currentTime`, and re-enforced with a seek if the receiver ignored it; when the cast ends, the dialog copies the receiver's last position into `playback.position` and the local player rebuilds there (from 0 if the video had played to its end). A failed load falls back to whatever the receiver is still playing, because `sync()` just reads it.
-
-**Rejoining on a later visit.** The id of the last session is kept in `localStorage` (`castSessionId`), written when a session starts or resumes. This is not a mirror of SDK state: it is only read when there is *no* session, and a stale id is harmless because joining a session that is gone does nothing. `rejoin()` calls `chrome.cast.requestSessionById` (on `chrome.cast`; `CastContext` has no such method), which joins without a picker while the browser still holds the session and does nothing otherwise. It runs on load, once more after 3 s, and whenever the page becomes visible again (a sleeping phone loses its session while the receiver plays on), but never while the device picker is open; `requestStatus()` then adopts whatever is playing. **There is no picker fallback and no reconnect button, on purpose:** `requestSession()` on a device that already runs the receiver restarts it and stops the video (Chrome on Android ends the session it holds and launches with `relaunchIfRunning`, see `docs/chromecast.md`). Once the browser has dropped the session, a running cast cannot be rejoined from the web.
-
-Failures set `castError` (rendered by `CastErrorSnackbar.vue`) and log to the console. `CastButton.vue` is disabled when the SDK is unavailable (non-Chromium browsers) and spins while `isAwaitingDevice`.
-
-**Debugging on a deployed build:** none of this can be exercised without real hardware. Add `?castdebug` to the URL (or set `localStorage.castDebug`) and the key steps log under `[cast]`; the same lines are mirrored into `castLogLines` and rendered by `CastDebugPanel.vue`, a fixed overlay with a copy button, since phones have no console. The buffer lives in sessionStorage so one copy covers both sides of a reload. The panel is diagnostics, not product UI: its labels are deliberately untranslated.
-
-`test/nuxt/composables/useCast.test.ts` covers readiness, the session race, fallback and joining against a fake SDK. Real-device behaviour still needs manual verification.
+`test/e2e/cast.test.ts` casts through Google's own scripts to the TV in `test/e2e/tv.ts`, and `test/nuxt/composables/useCast.test.ts` covers the odd orders of events offline. Neither proves anything about a real Chromecast.
 
 ## Search
 
@@ -234,7 +218,7 @@ Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three proje
 - Autoplay is unblocked with `--autoplay-policy=no-user-gesture-required`; specs call `video.play()` muted themselves.
 - The video is **pinned by lank** (`VIDEO_LANK` in `test/e2e/helpers.ts`) so specs don't depend on the weekly catalog rotation. Language option labels and "a language with no subtitles for this video" are **discovered from the API at runtime**, never hardcoded — jw.org's copy and per-language subtitle coverage both drift.
 - The specs share one player session and run in order (`fileParallelism: false`, `sequence.concurrent: false`); each starts from the previous one's end state.
-- Chromecast is still out of scope — exclusive-cast and handoff need real hardware.
+- Casting goes to a TV that is not there (`test/e2e/tv.ts`); a real Chromecast stays untested.
 
 ## Legacy browser support
 
@@ -282,7 +266,7 @@ The staging workflow lives in *this* repo (so the mirror needs no commits of its
 | Difference | How |
 |---|---|
 | Served from `/jw-cast-staging/`, not `/` | `NUXT_APP_BASE_URL` — feeds `app.baseURL`, the head `link` hrefs, the 404 restore script, and the prerender routes |
-| Canonical/OG point at the staging origin | `NUXT_PUBLIC_SITE_URL` — read by `config/seoMeta.ts` (which otherwise defaults to `https://jwcast.semdev.nl`, the future production origin); mirrored into `vite.define` so the client bundle sees it too (`process.env` is an empty shim in the browser) |
+| Links in the page heads point at staging | `NUXT_PUBLIC_SITE_URL`, read by `build/page-head.ts` |
 | No custom domain | `rm .output/public/CNAME` — `public/CNAME` still holds `jwcast.semdev.nl` for the eventual cutover |
 | Extra path segment in 404 fallback | `sed` `pathSegmentsToKeep` 0 → 1 |
 | Kept out of search results | `robots.txt` `Disallow: /`, sitemap removed, `robots` meta sed to `noindex, nofollow` |
@@ -303,7 +287,7 @@ So: **keep staging-specific behavior in the workflow, never in a commit.** The m
 - **Do not add Vuex** — the project uses Pinia
 - **Do not add another test framework** — Vitest (via `@nuxt/test-utils`) is the standard; add specs to `test/unit`, `test/nuxt` or `test/e2e`. In particular don't add `@playwright/test`: the browser suite runs Playwright *through* Vitest
 - **Do not inline API URLs in components** — add or reuse a wrapper (see API Integration)
-- **Do not hardcode user-facing strings** — use `languageStore.t(key)` + `config/uiStrings.ts`
+- **Do not hardcode user-facing strings** — use `languageStore.t(key)` + `config/locales.ts`
 - **Do not rename the language cookies** (see State Management)
 - **Do not downgrade to Vue 2 / Vuetify 2** — this is a Vue 3 / Vuetify 4 project
 - **Do not add SSR** — the app is intentionally client-side only (`ssr: false`)

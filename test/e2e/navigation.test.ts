@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { uiStrings } from '~/config/uiStrings';
+import { locales } from '~/config/locales';
 import { browserSetup, pickLanguage, resolveNames, SITE_CODE, SITE_LOCALE, VIDEO_LANK } from './helpers';
 
 /** An item of March 2019 that jw.org has in English alone */
@@ -55,6 +55,19 @@ describe('the address', async() => {
     await page.keyboard.press('Escape');
     await closed();
     expect(path()).toBe(`/${SITE_LOCALE}`);
+  });
+
+  it('keeps the video open when Escape ends a search for a language', async() => {
+    page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`);
+    const field = page.getByRole('combobox', { name: names.lblSubtitles, exact: true });
+    await field.click();
+    await field.fill('zzzz');
+    await page.getByText(names.noSearchResultsText!).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByText(names.noSearchResultsText!).waitFor({ state: 'hidden' });
+    // Long enough for the video to close
+    await page.waitForTimeout(500);
+    expect(path()).toBe(`/${SITE_LOCALE}/${VIDEO_LANK}`);
   });
 
   it('opens a shared video, and the catalog after it', async() => {
@@ -125,7 +138,7 @@ describe('the address', async() => {
     await page.route(requests, route => route.abort());
     await page.goto(url(`/${SITE_LOCALE}/${VIDEO_LANK}`));
 
-    const retry = dialog().getByRole('button', { name: uiStrings[SITE_LOCALE]!.retry });
+    const retry = dialog().getByRole('button', { name: locales[SITE_LOCALE]!.retry });
     await retry.waitFor();
     await page.unroute(requests);
     await retry.click();

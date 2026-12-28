@@ -8,7 +8,7 @@ Decided 2026-12-21.
 
 ## Why
 
-State kept beside the SDK (connecting flags, a pending video, a persisted session key) has to be kept in step with it by hand, and the SDK's events differ per browser: Chrome on Android reports a session the user just started as `SESSION_RESUMED` and never as `SESSION_STARTING`. Each mirrored value is a place where the app and the receiver can disagree, and such a disagreement cannot be reproduced without hardware.
+State kept beside the SDK (connecting flags, a pending video, a persisted session key) has to be kept in step with it by hand, and the SDK's events differ per browser: whether a new session is `SESSION_STARTED` or `SESSION_RESUMED` depends on what the browser sent before it. Each mirrored value is a place where the app and the receiver can disagree, and such a disagreement cannot be reproduced without hardware.
 
 ## What it rules out
 

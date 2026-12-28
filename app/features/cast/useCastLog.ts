@@ -1,14 +1,7 @@
 /**
- * Opt-in cast trace.
- *
- * None of the Chromecast paths can be exercised without real hardware, and the
- * failures show up on phones where there is no console to read — so every line
- * is mirrored into `castLogLines` for `cast/CastDebugPanel.vue` to render and
- * copy. Enable with `?castdebug` in the URL or `localStorage.castDebug`.
- *
- * The buffer lives in sessionStorage so it survives a reload: reloading mid-cast
- * is itself one of the things under test, and both halves have to end up in one
- * copyable block.
+ * A log of what casting does, for `CastDebugPanel.vue`: on a phone there is no
+ * console to read. `?castdebug` in the address or `localStorage.castDebug` switches
+ * it on. It is in sessionStorage, so that it goes on after a reload.
  */
 
 const STORAGE_KEY = 'castDebugLog';

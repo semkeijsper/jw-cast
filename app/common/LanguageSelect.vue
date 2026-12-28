@@ -13,6 +13,10 @@
     :prepend-icon="icon"
     @update:model-value="onSelect"
   >
+    <template #no-data>
+      <div class="px-4 py-2">{{ languageStore.t('noSearchResultsText') }}</div>
+    </template>
+
     <template v-if="failed" #append>
       <v-btn :aria-label="languageStore.t('retry')" density="comfortable" :icon="mdiRefresh" @click="emit('retry')" />
     </template>
