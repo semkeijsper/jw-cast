@@ -2,7 +2,7 @@ import type { Page } from 'playwright-core';
 import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { uiStrings } from '~/config/uiStrings';
-import { browserSetup, resolveNames, SITE_CODE, SITE_LOCALE, VIDEO_LANK } from './helpers';
+import { browserSetup, pickLanguage, resolveNames, SITE_CODE, SITE_LOCALE, VIDEO_LANK } from './helpers';
 
 /** An item of March 2019 that jw.org has in English alone */
 const ENGLISH_ONLY = 'pub-jwb_201903_13_VIDEO';
@@ -102,8 +102,7 @@ describe('the address', async() => {
       }
     });
 
-    await page.getByRole('combobox', { name: names.lnkLanguage, exact: true }).fill('English');
-    await page.locator('.v-overlay-container .v-list-item').first().click();
+    await pickLanguage(page, names.lnkLanguage!, 'English');
     await page.getByText('Latest Videos').waitFor();
     expect(requests.toSorted()).toEqual([
       'categories/E/LatestVideos',
