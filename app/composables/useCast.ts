@@ -47,6 +47,8 @@ const castTitle = ref('');
 const hasCaptions = ref(false);
 const captionsEnabled = ref(false);
 const lastCast = ref<LastCast | null>(null);
+// A session exists, with or without media: the receiver app is up on a device
+const isConnected = ref(false);
 
 let context: CastContextInstance | null = null;
 let remotePlayer: RemotePlayer | null = null;
@@ -131,14 +133,16 @@ function sync(sessionEnded = false) {
   canSeek.value = remotePlayer.canSeek;
   canPause.value = remotePlayer.canPause;
   castDeviceName.value = remotePlayer.displayName || castDeviceName.value;
+  isConnected.value = !sessionEnded && !!context?.getCurrentSession();
   // The receiver still reports the previous media (or none) until the load lands
   if (loading) {
     return;
   }
   const media = sessionEnded ? null : currentMedia();
   if (!media) {
-    // Seen ending from here, as opposed to a page that simply went away
-    if (playback.cast) {
+    // The video finished or was stopped on the receiver. A session that ends
+    // may only be this sender losing its connection, so that keeps the offer
+    if (playback.cast && !sessionEnded) {
       forgetCast();
     }
     playback.cast = null;
@@ -367,8 +371,8 @@ async function castMedia(videoUrl: string, video: Video, subtitleUrl: string | n
   }
   catch (error) {
     const code = errorCodeOf(error);
-    // A dismissed device picker is not a failure
-    if (code !== 'cancel') {
+    // A dismissed device picker is not a failure, nor is a load a newer one replaced
+    if (code !== 'cancel' && id === loadId) {
       reportCastError('failed to start playback', error);
       castError.value = code;
     }
@@ -431,6 +435,7 @@ function toggleCaptions() {
 }
 
 function stopCasting() {
+  forgetCast();
   context?.endCurrentSession(true);
 }
 
@@ -438,6 +443,7 @@ export function useCast() {
   return {
     isAvailable,
     isAwaitingDevice,
+    isConnected,
     lastCast,
     reconnect,
     forgetCast,

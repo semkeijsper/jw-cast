@@ -1,12 +1,28 @@
 <template>
   <v-slide-y-reverse-transition>
     <v-card
-      v-if="playback.cast || reconnectable"
+      v-if="playback.cast || isConnected || reconnectable"
       class="cast-bar"
       :class="{ 'cast-bar-desktop': mdAndUp }"
       elevation="8"
     >
-      <div v-if="!playback.cast && lastCast" class="d-flex align-center px-4 py-2">
+      <div v-if="!playback.cast && isConnected" class="d-flex align-center px-4 py-2">
+        <v-icon class="mr-2" color="primary" icon="mdi-cast-connected" size="small" />
+
+        <div class="text-truncate text-body-2 font-weight-medium">{{ castDeviceName }}</div>
+
+        <v-spacer />
+
+        <v-btn
+          density="comfortable"
+          icon="mdi-cast-off"
+          size="small"
+          variant="text"
+          @click="stopCasting"
+        />
+      </div>
+
+      <div v-else-if="!playback.cast && lastCast" class="d-flex align-center px-4 py-2">
         <v-icon class="mr-2" color="primary" icon="mdi-cast" size="small" />
 
         <div class="text-truncate text-body-2">
@@ -165,6 +181,7 @@ const languageStore = useLanguageStore();
 const {
   isAvailable,
   isAwaitingDevice,
+  isConnected,
   lastCast,
   reconnect,
   forgetCast,

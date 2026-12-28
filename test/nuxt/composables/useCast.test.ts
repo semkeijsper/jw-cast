@@ -304,4 +304,42 @@ describe('useCast — reconnecting to an earlier cast', () => {
     sdk.onPlayerChange();
     expect(playback.cast?.videoKey).toBe('vid-B');
   });
+
+  it('keeps the offer when the session ends without the cast being stopped', async () => {
+    await useCast().castMedia('https://example.org/a.mp4', A);
+
+    sdk.end();
+    expect(usePlaybackStore().cast).toBeNull();
+    expect(useCast().lastCast.value?.title).toBe('vid-A');
+  });
+
+  it('drops the offer when the video finishes, and stays connected so it can be stopped', async () => {
+    await useCast().castMedia('https://example.org/a.mp4', A);
+
+    sdk.media = null;
+    sdk.onPlayerChange();
+    expect(useCast().lastCast.value).toBeNull();
+    expect(useCast().isConnected.value).toBe(true);
+
+    useCast().stopCasting();
+    expect(useCast().isConnected.value).toBe(false);
+  });
+});
+
+describe('useCast — overlapping loads', () => {
+  it('does not report a load that a newer one replaced', async () => {
+    let failFirst = (_reason: string) => {};
+    sdk.loadMedia.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      failFirst = reject;
+    }));
+
+    const first = useCast().castMedia('https://example.org/a.mp4', A);
+    await vi.waitFor(() => expect(sdk.loadMedia).toHaveBeenCalledTimes(1));
+    const second = useCast().castMedia('https://example.org/a-720.mp4', A);
+    failFirst('load_cancelled');
+
+    expect(await first).toBe(false);
+    expect(await second).toBe(true);
+    expect(useCast().castError.value).toBeNull();
+  });
 });
