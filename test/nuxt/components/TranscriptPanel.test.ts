@@ -13,8 +13,7 @@ alpha
 beta gamma
 `;
 
-// The VTT is fetched with Nuxt's auto-imported `$fetch`; mock that auto-import
-// (a plain vi.stubGlobal no longer intercepts it under @nuxt/test-utils).
+// Nuxt auto-imports `$fetch`, so vi.stubGlobal does not reach it here
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 mockNuxtImport('$fetch', () => fetchMock);
 

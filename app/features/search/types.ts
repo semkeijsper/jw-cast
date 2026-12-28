@@ -7,7 +7,7 @@ export interface SearchPage {
   sorts: { label: string; link: string }[];
 }
 
-export interface SearchResult {
+interface SearchResult {
   subtype: string;
   lank: string;
   title: string;

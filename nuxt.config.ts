@@ -2,12 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { flattenLayers } from './build/flatten-layers';
 import { addHead, pages, sitemap, siteUrl } from './build/page-head';
 
-const theme = {
-  themes: {
-    light: { colors: { primary: '#4a6da7' } },
-    dark: { colors: { primary: '#4a6da7' } },
-  },
-};
+const colors = { primary: '#4a6da7' };
+const theme = { themes: { light: { colors }, dark: { colors } } };
 
 const field = { density: 'compact', hideDetails: 'auto', variant: 'outlined' } as const;
 
@@ -23,7 +19,6 @@ export default defineNuxtConfig({
   modules: [
     'vuetify-nuxt-module',
     '@pinia/nuxt',
-    '@nuxt/eslint',
     '@nuxt/fonts',
     'nuxt-gtag',
   ],
@@ -61,10 +56,8 @@ export default defineNuxtConfig({
       // /jw-cast-staging/assets/… on the staging project page
       link: [
         { rel: 'apple-touch-icon', sizes: '180x180', href: `${baseURL}assets/apple-touch-icon.png` },
-        { rel: 'icon', type: 'image/png', sizes: '32x32', href: `${baseURL}assets/favicon-32x32.png` },
-        { rel: 'icon', type: 'image/png', sizes: '16x16', href: `${baseURL}assets/favicon-16x16.png` },
+        { rel: 'icon', href: `${baseURL}favicon.ico` },
         { rel: 'manifest', href: `${baseURL}assets/site.webmanifest` },
-        { rel: 'shortcut icon', href: `${baseURL}favicon.ico` },
       ],
       script: [
         { innerHTML: readFileSync(new URL('build/head.js', import.meta.url), 'utf8') },
@@ -81,12 +74,6 @@ export default defineNuxtConfig({
     families: [{ name: 'Roboto', weights: [400, 500, 700], styles: ['normal'] }],
   },
 
-  eslint: {
-    config: {
-      standalone: false,
-    },
-  },
-
   vuetify: {
     moduleOptions: {
       styles: { configFile: 'assets/styles/settings.scss' },
@@ -94,16 +81,7 @@ export default defineNuxtConfig({
     },
     vuetifyOptions: {
       // Vuetify 2 breakpoints; keep in sync with $grid-breakpoints in settings.scss
-      display: {
-        thresholds: {
-          xs: 0,
-          sm: 600,
-          md: 960,
-          lg: 1264,
-          xl: 1904,
-          xxl: 2560,
-        },
-      },
+      display: { thresholds: { md: 960, lg: 1264 } },
       theme,
       icons: { defaultSet: 'mdi-svg' },
       defaults: {
@@ -117,7 +95,8 @@ export default defineNuxtConfig({
     },
   },
 
-  typescript: { typeCheck: true },
+  // Without `include`, only the tests in test/nuxt are checked
+  typescript: { typeCheck: true, tsConfig: { include: ['../test/**/*'] } },
 
   nitro: {
     prerender: {
@@ -127,19 +106,19 @@ export default defineNuxtConfig({
       // `nl.html`, because GitHub sends `/nl` on to `/nl/` for `nl/index.html`
       autoSubfolderIndex: false,
     },
+    hooks: {
+      'prerender:generate'(route) {
+        if (route.fileName?.endsWith('.html')) {
+          route.contents = addHead(route.contents!, route.route);
+        }
+      },
+    },
   },
 
   // Vite minifies already, and cssnano writes `:is()`, which is Chromium 88
   postcss: { plugins: { cssnano: false } },
 
   hooks: {
-    'nitro:init'(nitro) {
-      nitro.hooks.hook('prerender:generate', route => {
-        if (route.fileName?.endsWith('.html')) {
-          route.contents = addHead(route.contents!, route.route);
-        }
-      });
-    },
     'nitro:build:public-assets'(nitro) {
       writeFileSync(`${nitro.options.output.publicDir}/sitemap.xml`, sitemap());
     },

@@ -16,7 +16,7 @@
 
     <v-list v-if="video && videoMedia">
       <v-list-item
-        v-for="file in downloadableFiles(videoMedia).reverse()"
+        v-for="file in downloadableFiles(videoMedia)"
         :key="file.checksum"
         :prepend-icon="mdiCast"
         :title="file.label"

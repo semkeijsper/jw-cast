@@ -5,3 +5,5 @@ allowBuilds:
   unrs-resolver: true
 overrides:
   glob: 13.0.6
+patchedDependencies:
+  vuetify: patches/vuetify.patch

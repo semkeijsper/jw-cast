@@ -27,6 +27,9 @@ export function installTv(friendlyName: string) {
   interface State { sessionId: string; volume: { level: number; muted: boolean }; media?: Media }
   interface Message { type: string; message?: any; sequenceNumber?: number; clientId?: string }
 
+  // TypeScript does not have it yet
+  const { PresentationRequest } = window as unknown as { PresentationRequest: { prototype: object } };
+
   const read = (): State | null => JSON.parse(localStorage.getItem('tv') ?? 'null');
   const write = (state: State | null) => localStorage.setItem('tv', JSON.stringify(state));
   const now = (media: Media) => media.currentTime + (media.playerState === 'PLAYING' ? (Date.now() - media.at) / 1000 : 0);

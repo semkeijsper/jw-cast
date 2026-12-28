@@ -63,7 +63,7 @@ One plain question, never a code review:
 | HTTP client | `$fetch` (Nuxt built-in, via ofetch) via typed wrappers in `common/api.ts` and `features/search/searchApi.ts` |
 | Analytics | Google Analytics 4 via `nuxt-gtag` module (measurement ID in `nuxt.config.ts`; SPA page views rely on GA4 Enhanced Measurement history tracking). Only in a build with `GOOGLE_ANALYTICS=true`, see Deployment |
 | Package manager | pnpm (node >= 22) |
-| Linting | ESLint flat config: `eslint-config-vuetify` (with `vue: true`) + `@nuxt/eslint` (stylistic rules, no Prettier) |
+| Linting | ESLint with `eslint-config-vuetify`, which also has the style rules (no Prettier) |
 | Testing | Vitest via `@nuxt/test-utils` — two projects: `unit` (plain Node) + `nuxt` (happy-dom Nuxt env) |
 
 ## Development Commands
@@ -202,8 +202,8 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 
 Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three projects so the fast pure-function specs don't pay the Nuxt-runtime cost:
 
-- **`unit`** (`test/unit/`) — plain Node environment, `~`/`@` aliased to `app/`. Pure functions only: `parseVtt`, `formatTime`, `downloadableFiles`, `languageLabel`, `parseVideoLink`/`sortKeyOf`.
-- **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Specs of the language store and the composables, and component specs via `mountSuspended` (`VideoCard`, `VideoDialog`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
+- **`unit`** (`test/unit/`) — plain Node, with `~` for `app/`. Pure functions only.
+- **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Specs of the language store and the composables, and component specs via `mountSuspended` (`VideoCard`, `VideoDialog`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs what Vuetify needs and happy-dom lacks.
 - **`e2e`** (`test/e2e/`) — see below.
 
 `unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into a `.ts` file of its own so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchText.ts` and `vtt.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom: emit `update:modelValue` on the component instead.
@@ -226,6 +226,7 @@ The site is watched on TVs, and Samsung's Tizen browser is years behind desktop 
 
 - **`build/flatten-layers.ts`** rewrites the one stylesheet at the end of a build. Vuetify puts all its CSS inside `@layer`, and an engine below Chromium 99 drops such a block whole, so the layers become specificity. The same pass rewrites the other CSS that the minifier leaves too new. `pnpm dev` serves the layers as they are: check an old browser against `pnpm build` output.
 - **`build/head.js`** runs inline in the page before anything else. It adds the methods that Chromium 85 lacks and the app or a package calls; a missing one goes there.
+- **`patches/vuetify.patch`** is for a TV remote: Vuetify looks for the things in a menu with a CSS selector that Chromium 85 and 94 refuse, and lets decorative icons take the focus. After an update of Vuetify, see whether it is still needed.
 - **`?compat`** in the address shows a box with the browser version and every error, also when the app does not start. It is for a TV, which has no console, so its text is untranslated.
 
 Old Chromium for Linux is `<number>/chrome-linux.zip` under `https://commondatastorage.googleapis.com/chromium-browser-snapshots/Linux_x64/`, with 782797 for 85 and 911494 for 94. Neither plays H.264, so the player stays without a picture.

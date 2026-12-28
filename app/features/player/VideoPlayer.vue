@@ -10,7 +10,7 @@
     >
       <!-- Best quality first, so the browser starts on the file that Plyr settles on -->
       <source
-        v-for="file in downloadableFiles(media).reverse()"
+        v-for="file in downloadableFiles(media)"
         :key="file.checksum"
         :size="Number.parseInt(file.label)"
         :src="file.progressiveDownloadURL"
@@ -207,8 +207,6 @@ let captionsOn = true;
   --plyr-font-size-large: 22px;
 }
 .video-player video {
-  width: 100%;
-  height: 100%;
   object-fit: var(--fit);
 }
 .video-player .plyr__poster {

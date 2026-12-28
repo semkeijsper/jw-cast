@@ -1,10 +1,13 @@
 import type { Page } from 'playwright-core';
-import type { Language } from '~/common/types';
+import { vi } from 'vitest';
+import { fetchLanguages, fetchTranslations, fetchVideo } from '~/common/api';
 import { languageLabel } from '~/common/languageLabel';
 
-// Duplicated from common/api.ts on purpose: that module is written against
-// Nuxt's auto-imported $fetch and cannot be imported from plain Node.
-const MEDIATOR_URL = 'https://b.jw-cdn.org/apis/mediator/v1';
+// Nuxt gives the app this one
+vi.stubGlobal('$fetch', async(address: string, { query }: { query: Record<string, string> }) => {
+  const response = await fetch(`${address}?${new URLSearchParams(query)}`);
+  return response.json();
+});
 
 // An evergreen "Bible Teachings" short, translated into 400+ languages. Pinned
 // rather than clicking whatever the catalog lists first, so the specs do not
@@ -29,46 +32,9 @@ export const browserSetup = {
   },
 };
 
-export interface PlayerState {
-  currentTime: number;
-  paused: boolean;
-  readyState: number;
-  /** `kind:language` for every text track the browser is currently reading */
-  activeTracks: string[];
-  /** `kind:srclang` for every <track> element on the media */
-  trackEls: string[];
-  captionText: string;
-  captionsActive: boolean;
-  /** False once Plyr has replaced the media element, i.e. the source reloaded */
-  sameMedia: boolean;
-  /** How often the media element was emptied since it was marked */
-  emptied: number;
-}
-
-interface MediaItem {
-  files: { subtitles?: { url?: string } }[];
-  availableLanguages: string[];
-}
-
-async function mediaItem(code: string, lank: string): Promise<MediaItem | undefined> {
-  const response = await fetch(`${MEDIATOR_URL}/media-items/${code}/${lank}?clientType=www`);
-  const { media } = await response.json() as { media?: MediaItem[] };
-  return media?.[0];
-}
-
-function hasSubtitles(item: MediaItem | undefined) {
-  return Boolean(item?.files.some(f => f.subtitles?.url));
-}
-
-export async function fetchTexts(code: string): Promise<Record<string, string>> {
-  const response = await fetch(`${MEDIATOR_URL}/translations/${code}`);
-  const { translations } = await response.json() as { translations: Record<string, Record<string, string>> };
-  return translations[code]!;
-}
-
 /** What the app calls its controls in the site language, under jw.org's own keys */
 export function resolveNames() {
-  return fetchTexts(SITE_CODE);
+  return fetchTranslations(SITE_CODE);
 }
 
 /**
@@ -78,40 +44,19 @@ export function resolveNames() {
  * assume which translations happen to carry subtitles today.
  */
 export async function resolveLanguages(locales: string[]) {
-  const response = await fetch(`${MEDIATOR_URL}/languages/${SITE_CODE}/all?clientType=www`);
-  const { languages } = await response.json() as { languages: Language[] };
+  const languages = await fetchLanguages(SITE_CODE);
+  const labels = Object.fromEntries(locales.map(locale =>
+    [locale, languageLabel(languages.find(l => l.locale === locale)!)]));
 
-  const labels: Record<string, string> = {};
-  for (const locale of locales) {
-    const language = languages.find(l => l.locale === locale);
-    if (!language) {
-      throw new Error(`jw.org no longer lists a language with locale "${locale}"`);
-    }
-    labels[locale] = languageLabel(language);
-  }
-
-  const item = await mediaItem(SITE_CODE, VIDEO_LANK);
-  if (!item) {
-    throw new Error(`${VIDEO_LANK} is no longer available in ${SITE_CODE}`);
-  }
-
-  const byCode = new Map(languages.map(l => [l.code, l]));
-  let withoutSubtitles: string | undefined;
-  for (const code of item.availableLanguages) {
-    const language = byCode.get(code);
-    if (!language || locales.includes(language.locale)) {
-      continue;
-    }
-    if (!hasSubtitles(await mediaItem(code, VIDEO_LANK))) {
-      withoutSubtitles = languageLabel(language);
-      break;
+  const item = await fetchVideo(SITE_CODE, VIDEO_LANK);
+  for (const code of item!.availableLanguages) {
+    const language = languages.find(l => l.code === code);
+    const video = await fetchVideo(code, VIDEO_LANK);
+    if (language && video && !video.files.some(file => file.subtitles)) {
+      return { labels, withoutSubtitles: languageLabel(language) };
     }
   }
-  if (!withoutSubtitles) {
-    throw new Error(`every language of ${VIDEO_LANK} now has subtitles`);
-  }
-
-  return { labels, withoutSubtitles };
+  throw new Error(`every language of ${VIDEO_LANK} now has subtitles`);
 }
 
 /** Waits until the player can show a frame of its video */
@@ -138,38 +83,39 @@ export async function startPlayback(page: Page) {
   );
 }
 
-/**
- * Tags the current media element and starts counting `emptied` on it, so a
- * later read can tell an in-place track swap from a source reload.
- */
+interface Probe {
+  video: HTMLVideoElement;
+  emptied: number;
+}
+
+/** Remembers the media element, so that `playerState` can tell another track from another source */
 export async function markMedia(page: Page) {
   await page.evaluate(() => {
-    const video = document.querySelector('.plyr video') as HTMLVideoElement & { __mark?: string };
-    const probe = { mark: `mark-${Math.random()}`, emptied: 0 };
-    (window as unknown as { __probe: typeof probe }).__probe = probe;
-    video.__mark = probe.mark;
-    video.addEventListener('emptied', () => {
-      probe.emptied += 1;
+    const probe: Probe = { video: document.querySelector<HTMLVideoElement>('.plyr video')!, emptied: 0 };
+    probe.video.addEventListener('emptied', () => {
+      probe.emptied++;
     });
+    Object.assign(window, { probe });
   });
 }
 
-export function playerState(page: Page): Promise<PlayerState> {
+export function playerState(page: Page) {
   return page.evaluate(() => {
-    const video = document.querySelector('.plyr video') as HTMLVideoElement & { __mark?: string };
-    const probe = (window as unknown as { __probe?: { mark: string; emptied: number } }).__probe;
+    const video = document.querySelector<HTMLVideoElement>('.plyr video')!;
+    const { probe } = window as unknown as { probe?: Probe };
     return {
       currentTime: video.currentTime,
       paused: video.paused,
-      readyState: video.readyState,
+      /** `kind:language` for every text track that the browser reads now */
       activeTracks: [...video.textTracks]
         .filter(t => t.mode !== 'disabled')
         .map(t => `${t.kind}:${t.language}`),
+      /** `kind:srclang` for every <track> element */
       trackEls: [...video.querySelectorAll('track')].map(t => `${t.kind}:${t.srclang}`),
-      captionText: document.querySelector('.plyr__captions')?.textContent ?? '',
-      captionsActive: Boolean(document.querySelector('.plyr')?.classList.contains('plyr--captions-active')),
-      sameMedia: Boolean(probe) && video.__mark === probe!.mark,
-      emptied: probe?.emptied ?? 0,
+      captionText: document.querySelector('.plyr__captions')!.textContent,
+      captionsActive: !!document.querySelector('.plyr--captions-active'),
+      sameMedia: video === probe?.video,
+      emptied: probe?.emptied,
     };
   });
 }
@@ -177,9 +123,12 @@ export function playerState(page: Page): Promise<PlayerState> {
 /** Picks an option in the language field called `name` */
 export async function pickLanguage(page: Page, name: string, label: string) {
   const input = page.getByRole('combobox', { name, exact: true });
+  const options = page.locator('.v-overlay-container .v-list-item');
   await input.click();
-  await input.fill(label);
-  const option = page.locator('.v-overlay-container .v-list-item', { hasText: label }).first();
+  await options.first().waitFor();
+  // Not fill(), which empties the field first
+  await page.keyboard.type(label);
+  const option = options.filter({ hasText: label }).first();
   await option.waitFor({ state: 'visible', timeout: 15_000 });
   await option.click();
   // Let the media-item fetch and the resulting track swap start

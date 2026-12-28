@@ -26,7 +26,6 @@
   },
   "devDependencies": {
     "@csstools/postcss-cascade-layers": "^6.0.0",
-    "@nuxt/eslint": "^1.16.0",
     "@nuxt/fonts": "^0.14.0",
     "@nuxt/test-utils": "^4.0.3",
     "@types/chromecast-caf-sender": "^1.0.11",

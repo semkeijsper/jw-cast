@@ -47,11 +47,7 @@ export async function fetchVideo(code: string, lank: string): Promise<Video | nu
   return videos.get(key)!;
 }
 
-// 144p exists only as a low-bandwidth fallback; hide it from download/cast pickers
-export function downloadableFiles(video: Video | null | undefined): MediaFile[] {
-  return video?.files.filter(f => f.label !== '144p') ?? [];
-}
-
-export function bestFile(video: Video | null | undefined): MediaFile | undefined {
-  return downloadableFiles(video).at(-1);
+/** Best quality first. Without 144p, which is only there for a slow connection */
+export function downloadableFiles(video: Video): MediaFile[] {
+  return video.files.filter(file => file.label !== '144p').toReversed();
 }

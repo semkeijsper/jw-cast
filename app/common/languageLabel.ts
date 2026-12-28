@@ -1,5 +1,6 @@
 import type { Language } from '~/common/types';
+import { plainText } from '~/common/plainText';
 
 export function languageLabel(item: Language): string {
-  return item.name === item.vernacular ? item.name : `${item.name} (${item.vernacular})`;
+  return plainText(item.name === item.vernacular ? item.name : `${item.name} (${item.vernacular})`);
 }

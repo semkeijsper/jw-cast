@@ -9,6 +9,16 @@
     background: transparent;
     border-style: none;
   }
+  input::placeholder {
+    color: currentColor;
+    opacity: var(--v-disabled-opacity);
+  }
+}
+
+/* The arrow keys of a TV remote skip what is fully transparent, as Vuetify makes
+   the text field in a field that has a value */
+.v-autocomplete .v-field--dirty:not(.v-field--focused) input {
+  opacity: 0.01 !important;
 }
 
 * {
@@ -18,4 +28,6 @@
 /* @nuxt/fonts only hosts a font that it finds in a plain declaration */
 html {
   font-family: 'Roboto', sans-serif;
+  /* So that what gets the focus does not end up under the app bar */
+  scroll-padding-top: 72px;
 }

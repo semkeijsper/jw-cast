@@ -1,35 +1,14 @@
-# Nuxt build output
 .nuxt/
 .nuxtrc
 .output/
 dist
-
-# pnpm
 node_modules/
 .pnpm-store/
 
-# Env files
-.env
-.env.*
-!.env.example
+.env*
+*.log
 
-# Logs
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
-
-# Editor
 .idea/
 .vscode/
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# OS
 .DS_Store
-Thumbs.db
-
-# AI
 .claude

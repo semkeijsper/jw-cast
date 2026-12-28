@@ -140,7 +140,7 @@ function onSelectCue(cue: Cue) {
 const copied = ref(false);
 async function onCopy() {
   // Sentences run on over several cues
-  const text = cues.value.map(cue => cue.text).join('\n').replace(/(\.\.\.\n|\. \. \.\n|([^.])\n)/g, '$2 ');
+  const text = cues.value.map(cue => cue.text).join('\n').replace(/\.\.\.\n|\. \. \.\n|([^.])\n/g, '$1 ');
   try {
     await navigator.clipboard.writeText(text);
   }
@@ -190,7 +190,6 @@ function onEscape(event: KeyboardEvent) {
   gap: 10px;
   padding: 6px 12px;
   font-size: 0.875rem;
-  cursor: pointer;
 }
 .cue:hover {
   background: rgba(var(--v-theme-on-surface), 0.08);
