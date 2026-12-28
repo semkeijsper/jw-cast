@@ -62,14 +62,6 @@ describe('TranscriptPanel', () => {
     expect(wrapper.emitted('seek')?.[0]).toEqual([2]);
   });
 
-  it('does not jump when words were selected', async() => {
-    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ type: 'Range' } as Selection);
-    wrapper = await mountPanel(0);
-    await wrapper.findAll('.cue')[1]!.trigger('click');
-    selection.mockRestore();
-    expect(wrapper.emitted('seek')).toBeUndefined();
-  });
-
   it('works with the keyboard', async() => {
     wrapper = await mountPanel(0);
     await wrapper.findAll('.cue')[1]!.trigger('keydown', { key: 'Enter' });

@@ -50,10 +50,11 @@
         :class="{ 'cue--active': cue === activeCue }"
         role="button"
         tabindex="0"
-        @click="onClickCue(cue)"
+        @click="isSelecting() || onSelectCue(cue)"
         @keydown.enter.space.prevent="onSelectCue(cue)"
       >
-        <span class="cue-time">{{ formatTime(cue.start) }}</span>
+        <!-- A click here leaves selected words as they are -->
+        <span class="cue-time" @click.stop="onSelectCue(cue)">{{ formatTime(cue.start) }}</span>
 
         <span class="flex-grow-1" dir="auto">
           <template v-for="(part, i) in matcher ? cue.text.split(matcher) : [cue.text]" :key="i">
@@ -73,7 +74,7 @@
         :icon="mdiCrosshairsGps"
         size="small"
         variant="elevated"
-        @click="following = true"
+        @click="follow"
       />
     </v-fade-transition>
   </div>
@@ -120,9 +121,24 @@ const expanded = ref(false);
 // The list keeps the cue that plays in the middle, until somebody scrolls it
 const following = ref(true);
 const list = useTemplateRef('list');
+function follow() {
+  getSelection()?.removeAllRanges();
+  following.value = true;
+}
+
+/** Words in the list are selected, to copy them */
+function isSelecting() {
+  const selection = getSelection();
+  return selection?.type === 'Range' && list.value!.contains(selection.anchorNode);
+}
+
 watch([activeCue, following, matcher, expanded], () => {
   const cue = list.value?.querySelector<HTMLElement>('.cue--active');
   if (!cue || !following.value || matcher.value) {
+    return;
+  }
+  if (isSelecting()) {
+    following.value = false;
     return;
   }
   const { clientHeight, scrollTop } = list.value!;
@@ -136,16 +152,9 @@ watch(cues, () => {
 });
 
 function onSelectCue(cue: Cue) {
-  following.value = true;
+  follow();
   query.value = '';
   emit('seek', cue.start);
-}
-
-function onClickCue(cue: Cue) {
-  // Words that were just selected, to copy them
-  if (getSelection()?.type !== 'Range') {
-    onSelectCue(cue);
-  }
 }
 
 const copied = ref(false);

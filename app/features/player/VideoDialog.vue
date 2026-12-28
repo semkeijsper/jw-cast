@@ -180,7 +180,8 @@ const player = useTemplateRef('player');
 const fullscreen = ref(false);
 const transcript = ref(false);
 // A phone on its side has room for the video alone
-const isSideways = computed(() => smAndDown.value && width.value > height.value && height.value < 500);
+const isSideways = computed(() =>
+  smAndDown.value && width.value > height.value && height.value - width.value * 9 / 16 < 250);
 const transcriptShown = computed(() => transcript.value && !isSideways.value);
 
 /** The file set that stopped with an error */

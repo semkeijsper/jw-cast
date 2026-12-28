@@ -201,6 +201,27 @@ describe('video player', async() => {
     expect((await playerState(page)).currentTime).toBeCloseTo(minutes! * 60 + seconds!, -1);
   });
 
+  it('leaves the transcript where it is while words are selected, and jumps from a time', async() => {
+    const line = page.locator('.cue').nth(21);
+    const words = (await line.locator('> span').last().boundingBox())!;
+    await page.mouse.move(words.x + 20, words.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(words.x + 80, words.y + 10, { steps: 5 });
+    const selected = await page.evaluate(() => String(getSelection()));
+    expect(selected).not.toBe('');
+
+    await seek(200);
+    await page.locator('.resume-btn').waitFor();
+    expect((await line.locator('> span').last().boundingBox())!.y).toBe(words.y);
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection()))).toBe(selected);
+    expect((await playerState(page)).currentTime).toBeGreaterThan(199);
+
+    await line.locator('.cue-time').click();
+    await page.locator('.resume-btn').waitFor({ state: 'detached' });
+    expect((await playerState(page)).currentTime).toBeLessThan(199);
+  });
+
   it('fills the screen with the video and the transcript, and Escape ends only that', async() => {
     await enterFullscreen();
     const { video, panel, screen } = await sizes();
