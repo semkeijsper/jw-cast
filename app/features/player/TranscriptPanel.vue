@@ -44,6 +44,7 @@
       <div
         v-for="cue in shownCues"
         :key="cue.start"
+        v-memo="[cue, matcher, cue === activeCue]"
         class="cue d-flex"
         :class="{ 'cue--active': cue === activeCue }"
         role="button"
