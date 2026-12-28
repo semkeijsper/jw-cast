@@ -198,7 +198,10 @@ export default defineNuxtConfig({
       async generateBundle(_, bundle) {
         for (const file of Object.values(bundle)) {
           if (file.type === 'asset' && file.fileName.endsWith('.css')) {
-            file.source = await flattenLayers(String(file.source), theme);
+            // A new file, so that the hash in its name is that of the final content
+            delete bundle[file.fileName];
+            // eslint-disable-next-line unicorn/no-this-outside-of-class -- Rollup passes its context as `this`
+            this.emitFile({ type: 'asset', name: 'style.css', source: await flattenLayers(String(file.source), theme) });
           }
         }
       },

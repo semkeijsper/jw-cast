@@ -9,7 +9,7 @@
     const log = line => {
       box.textContent += `${line}\n`;
     };
-    box.style.cssText = 'position:fixed;top:0;right:0;z-index:20000;max-width:100%;max-height:100%;overflow:auto;margin:0;padding:8px;background:#000;color:#fff;font:15px monospace;white-space:pre-wrap;word-break:break-all';
+    box.style.cssText = 'position:fixed;bottom:0;left:0;z-index:20000;pointer-events:none;margin:0;padding:8px;background:#000c;color:#fff;font:15px monospace;white-space:pre-wrap;word-break:break-all';
     log(navigator.userAgent);
     window.addEventListener('error', ({ target, message, filename, lineno }) => {
       log(target === window ? `${message} @${filename}:${lineno}` : `not loaded: ${target.src || target.href}`);
