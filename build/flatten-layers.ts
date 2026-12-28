@@ -63,5 +63,7 @@ export async function flattenLayers(css: string, theme: ThemeOptions) {
       },
     },
   ]).process(layerOrder + css + staticTheme, { from: undefined });
-  return result.css;
+  // The site can live in a subfolder, and Nuxt itself makes these addresses
+  // relative before a stylesheet for the whole app exists
+  return result.css.replaceAll('url(/', 'url(../');
 }

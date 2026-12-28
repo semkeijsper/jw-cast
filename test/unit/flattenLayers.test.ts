@@ -50,6 +50,10 @@ describe('flattenLayers', () => {
     expect(css.match(/left:/g)).toHaveLength(1);
   });
 
+  it('finds the fonts when the site lives in a subfolder', async() => {
+    expect(await flat('@font-face { src: url(/_fonts/a.woff2) }')).toContain('url(../_fonts/a.woff2)');
+  });
+
   it('splits the two-sided logical margins and paddings', async() => {
     const css = await flat('.a { margin-inline: var(--start) calc(1px + 2px); padding-block: 3px }');
     expect(css).toContain('margin-inline-start: var(--start); margin-inline-end: calc(1px + 2px)');
