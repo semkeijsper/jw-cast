@@ -1,4 +1,4 @@
-import { mdiCast, mdiClosedCaptionOutline, mdiDownload, mdiHdmiPort, mdiPlayCircleOutline, mdiTextBoxSearchOutline, mdiTranslate } from '@mdi/js';
+import { mdiCast, mdiClosedCaptionOutline, mdiDownload, mdiHdmiPort, mdiPlayCircleOutline, mdiTelevision, mdiTextBoxSearchOutline, mdiTranslate } from '@mdi/js';
 
 /** The guide, by locale. Every other language shows the English one */
 export const tutorialSteps: Record<string, { icon: string; title: string; body: string }[]> = {
@@ -27,6 +27,11 @@ export const tutorialSteps: Record<string, { icon: string; title: string; body: 
       icon: mdiCast,
       title: 'Cast naar je tv',
       body: 'Heb je een Chromecast? Met de castknop stuur je de video, inclusief ondertiteling, rechtstreeks naar je tv. Dat kan met Chrome op een computer of Android-telefoon, en met Edge op een computer.',
+    },
+    {
+      icon: mdiTelevision,
+      title: 'Kijk in de browser van je tv',
+      body: 'Open deze site in de browser van je tv. De tv-modus start dan vanzelf, en je bedient alles met de afstandsbediening: de pijltjes, OK en Terug. Een video die je niet afkeek, staat de volgende keer bovenaan. Op een computer open je de tv-modus met de tv-knop bovenaan de pagina.',
     },
     {
       icon: mdiHdmiPort,
@@ -64,6 +69,11 @@ export const tutorialSteps: Record<string, { icon: string; title: string; body: 
       icon: mdiCast,
       title: 'Cast to your TV',
       body: 'Got a Chromecast? The cast button sends the video, subtitles included, straight to your TV. This works with Chrome on a computer or an Android phone, and with Edge on a computer.',
+    },
+    {
+      icon: mdiTelevision,
+      title: 'Watch in the browser of your TV',
+      body: 'Open this site in the browser of your TV. TV mode then starts by itself, and everything works with the remote: the arrows, OK and Back. A video that you did not finish is at the top the next time. On a computer, the TV button at the top of the page opens TV mode.',
     },
     {
       icon: mdiHdmiPort,

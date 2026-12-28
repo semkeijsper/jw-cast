@@ -121,7 +121,8 @@ describe('TV mode', async() => {
   });
 
   it('leaves for the normal mode from the settings', async() => {
-    await press('ArrowUp', 'ArrowRight');
+    // Past the row with the video that was just stopped
+    await press('ArrowUp', 'ArrowUp', 'ArrowRight');
     expect(await focused()).toBe(names.lblSettings);
     await press('Enter');
     await menu().waitFor();
@@ -182,5 +183,50 @@ describe('TV mode', async() => {
     await page.mouse.click(940, 100);
     await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
     expect(await player()).toMatchObject({ plays: true, fullscreen: true });
+  });
+
+  it('goes on where a video stopped, also in a later visit', async() => {
+    page = await createPage(`/tv/${SITE_LOCALE}`, { viewport: { width: 1920, height: 1080 } });
+    await page.waitForFunction(() => document.activeElement?.matches('.video-card'));
+    await press('ArrowDown', 'Enter');
+    await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
+    await page.evaluate(() => {
+      const video = document.querySelector('video')!;
+      video.currentTime = video.duration / 2;
+    });
+    await page.waitForFunction(() => !document.querySelector('video')!.seeking);
+    const { time } = await player();
+    const watched = path();
+    await press('Escape');
+    await page.locator('.tv-screen').waitFor({ state: 'detached' });
+    expect(await page.locator('.tv-row__title').first().textContent()).toBe(names.btnResume);
+
+    await page.reload();
+    await page.waitForFunction(() => document.activeElement?.matches('.video-card'));
+    await press('Enter');
+    expect(path()).toBe(watched);
+    await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
+    expect(Math.abs((await player()).time - time)).toBeLessThan(15);
+  });
+
+  it('plays the next video of the row after the end, and Back goes to its card', async() => {
+    const last = path();
+    await page.evaluate(() => {
+      const video = document.querySelector('video')!;
+      video.currentTime = video.duration - 1;
+    });
+    await page.locator('.tv-next').waitFor({ timeout: 30_000 });
+    expect(await focused()).toContain(names.btnPlay);
+    await press('Enter');
+    await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
+    const next = path();
+    expect(next).not.toBe(last);
+    expect(await player()).toMatchObject({ plays: true, fullscreen: true });
+
+    await page.goBack();
+    await page.locator('.tv-screen').waitFor({ state: 'detached' });
+    expect(path()).toBe(`/tv/${SITE_LOCALE}`);
+    await page.waitForFunction(href => document.activeElement?.getAttribute('href')?.endsWith(href), next);
+    expect(await page.locator('.tv-row__title').first().textContent()).not.toBe(names.btnResume);
   });
 });

@@ -15,12 +15,21 @@
         <h2 class="tv-row__title">{{ category.name }}</h2>
 
         <div class="tv-row__cards">
-          <div v-for="video in category.media" :key="video.guid" class="tv-row__card" @focusin="onFocus($event, video)">
+          <div
+            v-for="video in category.media"
+            :key="video.guid"
+            class="tv-row__card"
+            @focusin="onFocus($event, video, category)"
+          >
             <VideoCard
               :lank="video.languageAgnosticNaturalKey"
               :src="video.images.lss.lg"
               :title="video.title"
             />
+
+            <div v-if="progressOf(video)" class="tv-row__progress">
+              <div :style="{ width: `${progressOf(video)}%` }" />
+            </div>
           </div>
         </div>
       </section>
@@ -32,18 +41,29 @@
 import type { Category, Video } from '~/common/types';
 
 const props = defineProps<{ categories: Category[] }>();
+/** The key of the row that had the focus last */
+const row = defineModel<string>('row');
+
+const watching = useWatchingStore();
+function progressOf({ languageAgnosticNaturalKey }: Video) {
+  const watched = watching.get(languageAgnosticNaturalKey);
+  return watched && Math.round(watched.position / watched.duration * 100);
+}
 
 const focused = shallowRef<Video>();
 const heroImage = computed(() => focused.value?.images.wss?.lg ?? focused.value?.images.lss.lg);
 watch(() => props.categories, categories => {
-  focused.value = categories[0]?.media[0];
+  if (!categories.some(({ media }) => media.some(({ guid }) => guid === focused.value?.guid))) {
+    focused.value = categories[0]?.media[0];
+  }
 }, { immediate: true });
 
 // With the keys the row goes to the top, where the eye is. Under a pointer that
 // would put another card in its place, so then it only comes into sight
 let byPointer = false;
-function onFocus(event: FocusEvent, video: Video) {
+function onFocus(event: FocusEvent, video: Video, category: Category) {
   focused.value = video;
+  row.value = category.key;
   const card = event.currentTarget as HTMLElement;
   if (byPointer) {
     card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -173,6 +193,17 @@ function onPointer({ target, screenX: x, screenY: y }: MouseEvent) {
 .tv-row__card :deep(.video-card:focus) {
   z-index: 1;
   transform: scale(1.06);
+}
+.tv-row__progress {
+  height: 0.35rem;
+  margin-top: 0.9rem;
+  border-radius: 0.2rem;
+  background: rgba(var(--v-theme-on-surface), 0.25);
+}
+.tv-row__progress div {
+  height: 100%;
+  border-radius: inherit;
+  background: rgb(var(--v-theme-primary));
 }
 .tv-row__card :deep(.v-card-title) {
   font-size: 1.05rem;
