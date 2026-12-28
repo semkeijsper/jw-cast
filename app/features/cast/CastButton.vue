@@ -37,13 +37,15 @@ import type { MediaFile, Video } from '~/common/types';
 import { mdiCast } from '@mdi/js';
 
 const props = defineProps<{
+  /** In the site language, for the title on the TV */
+  video: Video | null;
+  /** In the audio language, for the files */
   videoMedia: Video | null;
   loading: boolean;
   subtitleUrl: string | null;
 }>();
 
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
 const { isAvailable: castAvailable, isAwaitingDevice, castMedia } = useCast();
 
 const tooltipText = computed(() =>
@@ -53,9 +55,9 @@ const tooltipText = computed(() =>
 );
 
 function onSelectFile(file: MediaFile) {
-  if (uiStore.selectedVideo) {
+  if (props.video) {
     castLog('quality picked', file.label);
-    castMedia(file.progressiveDownloadURL, uiStore.selectedVideo, props.subtitleUrl);
+    castMedia(file.progressiveDownloadURL, props.video, props.subtitleUrl);
   }
 }
 </script>

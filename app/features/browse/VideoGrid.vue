@@ -8,9 +8,9 @@
       sm="6"
     >
       <VideoCard
+        :lank="video.languageAgnosticNaturalKey"
         :src="video.images.lss.lg"
         :title="video.title"
-        @click="uiStore.openVideo(video)"
       />
     </v-col>
   </v-row>
@@ -20,6 +20,4 @@
 import type { Video } from '~/common/types';
 
 defineProps<{ videos: Video[] }>();
-
-const uiStore = useUiStore();
 </script>

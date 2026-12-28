@@ -28,7 +28,6 @@ export default defineNuxtConfig({
   modules: [
     'vuetify-nuxt-module',
     '@pinia/nuxt',
-    'pinia-plugin-persistedstate/nuxt',
     '@nuxt/eslint',
     '@nuxt/fonts',
     'nuxt-gtag',
@@ -125,11 +124,6 @@ export default defineNuxtConfig({
     config: {
       standalone: false,
     },
-  },
-
-  piniaPluginPersistedstate: {
-    storage: 'cookies',
-    cookieOptions: { maxAge: 60 * 60 * 24 * 365 },
   },
 
   vuetify: {

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-// Redirect / → /:browserLanguage or /nl
-const lang = navigator.language.split('-', 1)[0] ?? 'nl';
-await navigateTo(`/${lang}`, { replace: true });
+import { startLanguage } from '~/common/startLanguage';
+
+definePageMeta({
+  alias: '/index.html',
+  redirect: ({ hash }) => ({ path: `/${startLanguage(hash, navigator.language)}`, hash: '' }),
+});
 </script>

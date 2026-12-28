@@ -1,5 +1,8 @@
 import type { SubtitleCue } from '~/common/types';
 
+/** `expanded` fills the dialog, on a phone only */
+export type TranscriptState = 'closed' | 'open' | 'expanded';
+
 /** Index of the cue active at `time` (last cue whose start is ≤ time), or -1. */
 export function activeCueIndex(cues: SubtitleCue[], time: number): number {
   for (let i = cues.length - 1; i >= 0; i--) {

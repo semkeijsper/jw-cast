@@ -15,9 +15,9 @@
 
       <v-btn
         v-if="expandable"
-        :aria-label="languageStore.t(uiStore.transcriptExpanded ? 'btnDisableFullScreen' : 'btnEnableFullScreen')"
+        :aria-label="languageStore.t(state === 'expanded' ? 'btnDisableFullScreen' : 'btnEnableFullScreen')"
         density="comfortable"
-        :icon="uiStore.transcriptExpanded ? mdiArrowCollapseDown : mdiArrowExpandUp"
+        :icon="state === 'expanded' ? mdiArrowCollapseDown : mdiArrowExpandUp"
         @click="onToggleExpand"
       />
 
@@ -26,12 +26,16 @@
         :aria-label="languageStore.t('btnClose')"
         density="comfortable"
         :icon="mdiClose"
-        @click="uiStore.setTranscriptPanel(false)"
+        @click="state = 'closed'"
       />
     </div>
 
-    <div v-if="loading" class="d-flex flex-grow-1 align-center justify-center pa-4">
+    <div v-if="status === 'pending'" class="d-flex flex-grow-1 align-center justify-center pa-4">
       <v-progress-circular color="primary" indeterminate />
+    </div>
+
+    <div v-else-if="error" class="pa-4">
+      <LoadFailed @retry="refresh()" />
     </div>
 
     <div
@@ -101,6 +105,7 @@
 
 <script setup lang="ts">
 import type { SubtitleCue } from '~/common/types';
+import type { TranscriptState } from '~/features/player/transcript';
 import { mdiArrowCollapseDown, mdiArrowDown, mdiArrowExpandUp, mdiArrowUp, mdiCheck, mdiClose, mdiContentCopy, mdiMagnify } from '@mdi/js';
 
 const props = defineProps<{
@@ -114,15 +119,20 @@ const emit = defineEmits<{
   seek: [seconds: number];
 }>();
 
+const state = defineModel<TranscriptState>();
+
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
 
 const containerEl = ref<HTMLElement | null>(null);
-const loading = ref(false);
-const cues = ref<SubtitleCue[]>([]);
 const userScrolled = ref(false);
 const activeAbove = ref(false);
 const query = ref<string | null>('');
+
+const { data: cues, status, error, refresh } = useAsyncData(
+  () => `cues/${props.vttUrl}`,
+  async() => (props.vttUrl ? parseVtt(await $fetch<string>(props.vttUrl, { responseType: 'text' })) : []),
+  { default: (): SubtitleCue[] => [] },
+);
 
 const activeIndex = computed(() => activeCueIndex(cues.value, props.currentTime));
 
@@ -180,7 +190,7 @@ function onResume() {
 }
 
 function onToggleExpand() {
-  uiStore.setTranscriptExpanded(!uiStore.transcriptExpanded);
+  state.value = state.value === 'expanded' ? 'open' : 'expanded';
   userScrolled.value = false;
   nextTick(() => scrollToActive('instant'));
 }
@@ -228,29 +238,11 @@ watch(activeIndex, () => {
   }
 });
 
-watch(
-  () => props.vttUrl,
-  async url => {
-    userScrolled.value = false;
-    query.value = '';
-    if (!url) {
-      cues.value = [];
-      return;
-    }
-    loading.value = true;
-    try {
-      const raw = await $fetch<string>(url, { responseType: 'text' });
-      cues.value = parseVtt(raw);
-    }
-    catch {
-      cues.value = [];
-    }
-    loading.value = false;
-    await nextTick();
-    scrollToActive('instant');
-  },
-  { immediate: true },
-);
+watch(cues, () => {
+  userScrolled.value = false;
+  query.value = '';
+  nextTick(() => scrollToActive('instant'));
+});
 </script>
 
 <style scoped>

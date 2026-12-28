@@ -1,160 +1,101 @@
 import type { Video } from '~/common/types';
 
+function subtitleUrlOf(video: Video | null) {
+  return video?.files.find(f => f.subtitles)?.subtitles?.url ?? null;
+}
+
 /**
- * Holds the media items backing the video dialog: the audio-language media
- * (`videoMedia`) and the subtitle-language media (`subtitleMedia`), refetched
- * when the selected video or either language changes.
- *
- * A video is only released in some languages (`Video.availableLanguages`), so
- * the persisted language preferences are reconciled against that list per video
- * — asking for one the video was never translated into returns `media: []`,
- * which used to leave the media `null` forever and park the dialog in a
- * permanent spinner. The store is never written to: the preference survives,
- * the substitution is scoped to this video.
+ * The video in the URL, in the site, audio and subtitle language. No video
+ * exists in every language: a preference that it lacks is replaced for this
+ * video only, and stays saved.
  */
 export function useMediaItems() {
+  const route = useRoute();
   const languageStore = useLanguageStore();
-  const uiStore = useUiStore();
 
-  const loading = ref(true);
-  const subtitleLoading = ref(false);
-  const videoMedia = ref<Video | null>(null);
-  const subtitleMedia = ref<Video | null>(null);
+  // Outlives the URL, so that the dialog keeps its content while it closes
+  const lank = computed<string>(last => String(route.params.videoId || last || ''));
 
-  // The languages this video actually exists in — both pickers' item list
-  const availableLanguages = computed(() => {
-    const video = uiStore.selectedVideo;
-    if (!video) {
-      return [];
-    }
-    return languageStore.languages.filter(l => video.availableLanguages.includes(l.code));
-  });
-
-  const availableCodes = computed(() => uiStore.selectedVideo?.availableLanguages);
-
-  const resolvedVideoLanguage = computed(() =>
-    resolveAvailableLanguage(
-      languageStore.videoLanguageInfo,
-      [
-        languageStore.siteLanguageInfo,
-        languageStore.findLanguageByLocale('en'),
-        availableLanguages.value[0],
-      ],
-      availableCodes.value,
-    ),
-  );
-
-  // Falls back to the audio language, which has itself already landed on
-  // something the video exists in, so this chain always ends somewhere real
-  const resolvedSubtitleLanguage = computed(() =>
-    resolveAvailableLanguage(
-      languageStore.subtitleLanguageInfo,
-      [resolvedVideoLanguage.value],
-      availableCodes.value,
-    ),
-  );
-
-  const subtitleUnavailable = computed(
-    () => languageStore.subtitleLanguageInfo.locale !== resolvedSubtitleLanguage.value.locale,
-  );
-
-  const captionUrl = computed(() => {
-    const found = videoMedia.value?.files.find(f => f?.subtitles?.url);
-    return found?.subtitles?.url ?? null;
-  });
-
-  const subtitleUrl = computed(() => {
-    const found = subtitleMedia.value?.files.find(f => f?.subtitles?.url);
-    return found?.subtitles?.url ?? null;
-  });
-
-  async function loadMediaItems() {
-    if (!uiStore.selectedVideo) {
-      return;
-    }
-    const { languageAgnosticNaturalKey: lank } = uiStore.selectedVideo;
-    const needVideo = !videoMedia.value;
-    const needSubtitle = !subtitleMedia.value;
-
-    // Only a missing video media blanks the player frame; a subtitle-only fetch
-    // must leave the live player mounted so its track can be swapped in place
-    loading.value = needVideo;
-    subtitleLoading.value = needSubtitle;
-
-    const requests: Promise<void>[] = [];
-
-    if (needVideo) {
-      requests.push(
-        fetchMediaItem(resolvedVideoLanguage.value.code, lank).then(media => {
-          if (media) {
-            videoMedia.value = media;
-          }
-        }),
-      );
-    }
-    if (needSubtitle) {
-      requests.push(
-        fetchMediaItem(resolvedSubtitleLanguage.value.code, lank).then(media => {
-          if (media) {
-            subtitleMedia.value = media;
-          }
-        }),
-      );
-    }
-
-    await Promise.allSettled(requests);
-    loading.value = false;
-    subtitleLoading.value = false;
+  // The video in the first of these languages that has it. Nothing is asked
+  // while the language is unknown
+  function useVideo(use: string, codes: () => (string | undefined)[]) {
+    const request = useAsyncData(() => `${use}/${lank.value}/${codes()}`, async() => {
+      const key = lank.value;
+      const [first, second] = codes();
+      if (!key || !first) {
+        return null;
+      }
+      return await fetchVideo(first, key) ?? (second ? await fetchVideo(second, key) : null);
+    });
+    return {
+      ...request,
+      // The last answer stays until the next one is in. That is right for
+      // another language, and wrong for another video
+      video: computed(() => {
+        const video = request.data.value;
+        return video?.languageAgnosticNaturalKey === lank.value ? video : null;
+      }),
+      isLoading: computed(() => request.status.value === 'pending'),
+      isMissing: computed(() =>
+        !!lank.value && !!codes()[0] && request.status.value === 'success' && !request.data.value),
+    };
   }
 
-  // New video selected — reset and reload
-  watch(
-    () => uiStore.selectedVideo,
-    video => {
-      if (!video) {
-        return;
-      }
-      videoMedia.value = null;
-      subtitleMedia.value = null;
-      // Pre-fill from selectedVideo if language matches
-      if (languageStore.siteLanguageInfo.locale === resolvedVideoLanguage.value.locale) {
-        videoMedia.value = video;
-      }
-      if (languageStore.siteLanguageInfo.locale === resolvedSubtitleLanguage.value.locale) {
-        subtitleMedia.value = video;
-      }
-      loadMediaItems();
-    },
-  );
+  const info = useVideo('info', () => [languageStore.siteCode, 'E']);
 
-  // Audio language changed
-  watch(
-    () => languageStore.videoLanguage,
-    () => {
-      videoMedia.value = null;
-      loadMediaItems();
-    },
-  );
+  const availableLanguages = computed(() =>
+    languageStore.languages.filter(l => info.video.value?.availableLanguages.includes(l.code)));
 
-  // Subtitle language changed
-  watch(
-    () => languageStore.subtitleLanguage,
-    () => {
-      subtitleMedia.value = null;
-      loadMediaItems();
-    },
-  );
+  function firstAvailable(preferred: string, ...others: (string | undefined)[]) {
+    // The full list of languages may still tell what the preferred one is
+    if (languageStore.isLoading && !languageStore.findLanguage(preferred)) {
+      return undefined;
+    }
+    return [preferred, ...others]
+      .map(locale => availableLanguages.value.find(l => l.locale === locale))
+      .find(Boolean);
+  }
+
+  const preferredSubtitles = computed(() => languageStore.subtitleLanguage ?? languageStore.siteLanguage);
+  const audioLanguage = computed(() =>
+    firstAvailable(languageStore.videoLanguage ?? 'en', languageStore.siteLanguage, 'en'));
+  const subtitleLanguage = computed(() =>
+    firstAvailable(preferredSubtitles.value, audioLanguage.value?.locale));
+
+  const audio = useVideo('audio', () => [audioLanguage.value?.code]);
+  const subtitles = useVideo('subtitles', () => [subtitleLanguage.value?.code]);
 
   return {
-    loading,
-    subtitleLoading,
-    videoMedia,
-    subtitleMedia,
-    captionUrl,
-    subtitleUrl,
+    lank,
+    video: info.video,
+    isMissing: info.isMissing,
+    failed: computed(() =>
+      !!info.error.value || !!audio.error.value || audio.isMissing.value
+      || (languageStore.failed && !languageStore.siteCode)),
+    retry() {
+      languageStore.retry();
+      for (const request of [info, audio]) {
+        if (!request.video.value) {
+          request.refresh();
+        }
+      }
+    },
+
     availableLanguages,
-    resolvedVideoLanguage,
-    resolvedSubtitleLanguage,
-    subtitleUnavailable,
+    audioLanguage,
+    videoMedia: audio.video,
+    audioLoading: audio.isLoading,
+    captionUrl: computed(() => subtitleUrlOf(audio.video.value)),
+
+    subtitleLanguage,
+    /** The language that was asked for, when the video does not have it */
+    missingSubtitles: computed(() =>
+      (subtitleLanguage.value && subtitleLanguage.value.locale !== preferredSubtitles.value
+        ? languageStore.findLanguage(preferredSubtitles.value)
+        : undefined)),
+    subtitleUrl: computed(() => subtitleUrlOf(subtitles.video.value)),
+    subtitleLoading: subtitles.isLoading,
+    subtitlesFailed: computed(() => !!subtitles.error.value),
+    retrySubtitles: () => subtitles.refresh(),
   };
 }

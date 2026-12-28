@@ -1,116 +1,222 @@
-import type * as api from '~/common/api';
 import type { Language, Video } from '~/common/types';
-import { createPinia, setActivePinia } from 'pinia';
+import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope } from 'vue';
 import { useLanguageStore } from '~/common/language';
-import { useUiStore } from '~/common/ui';
 import { useMediaItems } from '~/features/player/useMediaItems';
 import { makeVideo } from '../../fixtures';
+import { setCookie, visit } from '../../visit';
 
-/**
- * The case under test: a video released in English but not in the user's
- * persisted subtitle language. `/media-items/O/<lank>` answers `{ media: [] }`
- * for those, which used to leave `subtitleMedia` null forever.
- */
-
-const { fetchMediaItem } = vi.hoisted(() => ({ fetchMediaItem: vi.fn() }));
-vi.mock('~/common/api', async importOriginal => ({
-  ...(await importOriginal<typeof api>()),
-  fetchMediaItem,
+const { fetchVideo, fetchLanguages } = vi.hoisted(() => ({
+  fetchVideo: vi.fn<(code: string, lank: string) => Promise<Video | null>>(),
+  fetchLanguages: vi.fn<() => Promise<Language[]>>(),
+}));
+vi.mock('~/common/api', () => ({
+  fetchVideo,
+  fetchLanguages,
+  fetchTranslations: () => Promise.resolve({}),
 }));
 
 const languages: Language[] = [
   { code: 'O', locale: 'nl', vernacular: 'Nederlands', name: 'Dutch' },
   { code: 'E', locale: 'en', vernacular: 'English', name: 'English' },
   { code: 'S', locale: 'es', vernacular: 'español', name: 'Spanish' },
+  { code: 'SW', locale: 'sw', vernacular: 'Kiswahili', name: 'Swahili' },
 ];
 
-function mediaItem(code: string, availableLanguages: string[] = []): Video {
-  return makeVideo('pub-test', {
-    naturalKey: `pub-test_${code}`,
-    availableLanguages,
-    files: [{ subtitles: { url: `https://cdn.test/${code}.vtt` } }],
-  } as unknown as Partial<Video>);
+/** jw.org has the video in these languages, and in no other */
+function release(codes: string[]) {
+  fetchVideo.mockImplementation(async(code, lank) => {
+    if (!codes.includes(code)) {
+      return null;
+    }
+    const files = [{ subtitles: { url: `${lank}-${code}.vtt` } }] as Video['files'];
+    return makeVideo(lank, { title: `${lank} in ${code}`, availableLanguages: codes, files });
+  });
 }
 
-/** Site language `en` so the English catalog item is what the dialog opens with */
-function openVideo(availableLanguages: string[], subtitleLocale: string) {
-  const languageStore = useLanguageStore();
-  languageStore.setLanguages(languages);
-  languageStore.setSiteLanguage('en');
-  languageStore.setVideoLanguage('en');
-  languageStore.setSubtitleLanguage(subtitleLocale);
+let scope = effectScope();
+async function open(path: string) {
+  await visit(path);
+  return scope.run(useMediaItems)!;
+}
 
-  const media = useMediaItems();
-  useUiStore().openVideo(mediaItem('E', availableLanguages));
-  return media;
+async function subtitlesOf(items: ReturnType<typeof useMediaItems>, url: string) {
+  await vi.waitFor(() => expect(items.subtitleUrl.value).toBe(url));
 }
 
 beforeEach(() => {
+  scope = effectScope();
   setActivePinia(createPinia());
-  fetchMediaItem.mockImplementation(async(code: string) =>
-    (code === 'O' ? undefined : mediaItem(code)),
-  );
+  clearNuxtData();
+  fetchLanguages.mockReset().mockResolvedValue(languages);
+  setCookie('jw_videoLanguage', 'en');
+  setCookie('jw_subtitleLanguage', 'nl');
 });
 
 afterEach(() => {
-  fetchMediaItem.mockReset();
+  scope.stop();
+  disposePinia(getActivePinia()!);
+  fetchVideo.mockReset();
 });
 
-describe('useMediaItems language resolution', () => {
-  it('keeps the preferred subtitle language when the video has it', async() => {
-    const media = openVideo(['E', 'O', 'S'], 'nl');
-    await vi.waitFor(() => expect(media.subtitleLoading.value).toBe(false));
+describe('useMediaItems', () => {
+  it('fetches title, audio and subtitles each in their own language', async() => {
+    release(['E', 'O', 'S']);
+    const items = await open('/es/pub-a');
+    await subtitlesOf(items, 'pub-a-O.vtt');
 
-    expect(media.resolvedSubtitleLanguage.value.locale).toBe('nl');
-    expect(media.subtitleUnavailable.value).toBe(false);
-    expect(fetchMediaItem).toHaveBeenCalledWith('O', 'pub-test');
+    expect(items.video.value?.title).toBe('pub-a in S');
+    expect(items.videoMedia.value?.title).toBe('pub-a in E');
+    expect(items.captionUrl.value).toBe('pub-a-E.vtt');
+    expect(items.missingSubtitles.value).toBeUndefined();
   });
 
-  it('falls back to the audio language when the video has no such release', async() => {
-    const media = openVideo(['E', 'S'], 'nl');
-    await vi.waitFor(() => expect(media.subtitleLoading.value).toBe(false));
+  it('leaves the subtitles alone when the audio changes', async() => {
+    release(['E', 'O', 'S']);
+    const items = await open('/es/pub-a');
+    await subtitlesOf(items, 'pub-a-O.vtt');
 
-    expect(media.resolvedSubtitleLanguage.value.locale).toBe('en');
-    expect(media.subtitleUnavailable.value).toBe(true);
-    // The doomed request is never made — the empty response is what used to
-    // leave subtitleMedia null and the buttons spinning
-    expect(fetchMediaItem).not.toHaveBeenCalledWith('O', 'pub-test');
+    useLanguageStore().videoLanguage = 'es';
+    expect(items.audioLoading.value).toBe(true);
+    await vi.waitFor(() => expect(items.videoMedia.value?.title).toBe('pub-a in S'));
+    expect(items.audioLoading.value).toBe(false);
+    expect(items.subtitleUrl.value).toBe('pub-a-O.vtt');
   });
 
-  it('leaves the persisted preference alone', async() => {
-    const media = openVideo(['E', 'S'], 'nl');
-    await vi.waitFor(() => expect(media.subtitleLoading.value).toBe(false));
+  it('starts new visitors with subtitles in the site language', async() => {
+    release(['E', 'O', 'S']);
+    const store = useLanguageStore();
+    store.videoLanguage = undefined;
+    store.subtitleLanguage = undefined;
 
+    const items = await open('/es/pub-a');
+    await subtitlesOf(items, 'pub-a-S.vtt');
+    expect(items.audioLanguage.value?.locale).toBe('en');
+  });
+
+  it('takes the audio language for subtitles that the video lacks, and keeps the choice', async() => {
+    release(['E', 'S']);
+    const items = await open('/en/pub-a');
+    await subtitlesOf(items, 'pub-a-E.vtt');
+
+    expect(items.missingSubtitles.value?.name).toBe('Dutch');
     expect(useLanguageStore().subtitleLanguage).toBe('nl');
+
+    useLanguageStore().videoLanguage = 'es';
+    await subtitlesOf(items, 'pub-a-S.vtt');
   });
 
-  it('resolves the subtitle url and clears loading on the fallback path', async() => {
-    const media = openVideo(['E', 'S'], 'nl');
-    await vi.waitFor(() => expect(media.subtitleLoading.value).toBe(false));
+  it('takes the site language for audio that the video lacks', async() => {
+    release(['S', 'E']);
+    useLanguageStore().videoLanguage = 'nl';
+    const items = await open('/es/pub-a');
 
-    expect(media.subtitleMedia.value).not.toBeNull();
-    expect(media.subtitleUrl.value).toBe('https://cdn.test/E.vtt');
-    expect(media.loading.value).toBe(false);
+    await vi.waitFor(() => expect(items.videoMedia.value?.title).toBe('pub-a in S'));
+    expect(items.availableLanguages.value.map(l => l.locale)).toEqual(['en', 'es']);
   });
 
-  it('falls back for the audio language too', async() => {
-    const languageStore = useLanguageStore();
-    languageStore.setLanguages(languages);
-    languageStore.setSiteLanguage('en');
-    languageStore.setVideoLanguage('nl');
-    languageStore.setSubtitleLanguage('nl');
+  it('opens in English what the site language lacks', async() => {
+    release(['E']);
+    const items = await open('/es/pub-a');
 
-    const media = useMediaItems();
-    useUiStore().openVideo(mediaItem('E', ['E', 'S']));
-    await vi.waitFor(() => expect(media.loading.value).toBe(false));
-
-    expect(media.resolvedVideoLanguage.value.locale).toBe('en');
-    expect(media.videoMedia.value).not.toBeNull();
+    await vi.waitFor(() => expect(items.videoMedia.value).not.toBeNull());
+    expect(items.video.value?.title).toBe('pub-a in E');
+    expect(items.isMissing.value).toBe(false);
   });
 
-  it('offers only the languages the video was released in', () => {
-    const media = openVideo(['E', 'S'], 'nl');
-    expect(media.availableLanguages.value.map(l => l.locale)).toEqual(['en', 'es']);
+  it('knows when there is no such video', async() => {
+    release([]);
+    const items = await open('/es/pub-a');
+    expect(items.isMissing.value).toBe(false);
+
+    await vi.waitFor(() => expect(items.isMissing.value).toBe(true));
+    expect(items.failed.value).toBe(false);
+  });
+
+  it('waits for the list of languages when a choice is not in it yet', async() => {
+    release(['E', 'SW']);
+    let answer = (_: Language[]) => {};
+    fetchLanguages.mockReturnValue(new Promise(resolve => {
+      answer = resolve;
+    }));
+    useLanguageStore().videoLanguage = 'sw';
+    const items = await open('/en/pub-a');
+    await vi.waitFor(() => expect(items.video.value).not.toBeNull());
+    expect(items.audioLanguage.value).toBeUndefined();
+
+    answer(languages);
+    await vi.waitFor(() => expect(items.videoMedia.value?.title).toBe('pub-a in SW'));
+    expect(fetchVideo.mock.calls.filter(([code]) => code === 'E')).toHaveLength(1);
+  });
+
+  it('shows nothing of another video while the next one loads', async() => {
+    release(['E', 'O']);
+    const items = await open('/en/pub-a');
+    await subtitlesOf(items, 'pub-a-O.vtt');
+
+    await visit('/en/pub-b');
+    expect(items.video.value).toBeNull();
+    expect(items.videoMedia.value).toBeNull();
+    expect(items.subtitleUrl.value).toBeNull();
+    await subtitlesOf(items, 'pub-b-O.vtt');
+  });
+
+  it('keeps the video while the dialog closes', async() => {
+    release(['E', 'O']);
+    const items = await open('/en/pub-a');
+    await vi.waitFor(() => expect(items.videoMedia.value).not.toBeNull());
+
+    await visit('/en');
+    expect(items.videoMedia.value?.title).toBe('pub-a in E');
+  });
+
+  it('ignores an answer that a later choice has overtaken', async() => {
+    release(['E', 'O', 'S']);
+    const items = await open('/en/pub-a');
+    await subtitlesOf(items, 'pub-a-O.vtt');
+
+    const answers: Record<string, () => void> = {};
+    fetchVideo.mockImplementation((code, lank) => new Promise(resolve => {
+      answers[code] = () => resolve(makeVideo(lank, { files: [{ subtitles: { url: `${code}.vtt` } }] as Video['files'] }));
+    }));
+    const store = useLanguageStore();
+    store.subtitleLanguage = 'es';
+    await nextTick();
+    store.subtitleLanguage = 'en';
+    await vi.waitFor(() => expect(Object.keys(answers)).toEqual(['S', 'E']));
+
+    answers.E!();
+    await subtitlesOf(items, 'E.vtt');
+    answers.S!();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(items.subtitleUrl.value).toBe('E.vtt');
+  });
+
+  it('can be tried again after a failure', async() => {
+    fetchVideo.mockRejectedValue(new Error('offline'));
+    const items = await open('/en/pub-a');
+    await vi.waitFor(() => expect(items.failed.value).toBe(true));
+
+    release(['E', 'O']);
+    items.retry();
+    await subtitlesOf(items, 'pub-a-O.vtt');
+    expect(items.failed.value).toBe(false);
+  });
+
+  it('still plays when only the subtitles fail', async() => {
+    release(['E', 'O']);
+    const answer = fetchVideo.getMockImplementation()!;
+    fetchVideo.mockImplementation((code, lank) =>
+      (code === 'O' ? Promise.reject(new Error('offline')) : answer(code, lank)));
+    const items = await open('/en/pub-a');
+
+    await vi.waitFor(() => expect(items.subtitlesFailed.value).toBe(true));
+    expect(items.failed.value).toBe(false);
+    expect(items.videoMedia.value).not.toBeNull();
+
+    release(['E', 'O']);
+    items.retrySubtitles();
+    await subtitlesOf(items, 'pub-a-O.vtt');
   });
 });

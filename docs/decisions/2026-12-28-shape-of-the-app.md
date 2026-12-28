@@ -25,4 +25,4 @@ Decided 2026-12-28. `docs/cleanup-jobs.md` lists the work that gets the code the
 
 - A fault in the flattening reaches everyone, not only TVs.
 - The flattening uses an internal file of Vuetify. If that changes, the build fails.
-- Changing the audio language always costs a request, even when the page already has that video.
+- Each language of a video costs a request the first time, unless the catalog on the page has it.

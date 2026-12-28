@@ -1,27 +1,29 @@
 <template>
   <v-dialog
-    v-model="dialog"
+    :close-on-back="false"
     :fullscreen="smAndDown"
-    :max-width="uiStore.transcriptPanel && !smAndDown ? '1240px' : '900px'"
+    :max-width="transcriptSide ? '1240px' : '900px'"
+    :model-value="open"
     transition="dialog-bottom-transition"
+    @update:model-value="close"
   >
-    <v-card v-if="uiStore.selectedVideo">
-      <v-toolbar v-if="!(uiStore.transcriptExpanded && transcriptMobileOpen)" density="compact">
+    <v-card>
+      <v-toolbar v-if="!transcriptFull" density="compact">
         <v-toolbar-title class="dialog-title">
-          {{ `${uiStore.selectedVideo.title} (${uiStore.selectedVideo.durationFormattedHHMM})` }}
+          {{ video ? `${video.title} (${video.durationFormattedHHMM})` : '' }}
         </v-toolbar-title>
 
         <template #append>
-          <VideoDownloadMenu :subtitle-url="subtitleUrl" :video-media="videoMedia" />
+          <VideoDownloadMenu :loading="loading" :subtitle-url="subtitleUrl" :video-media="videoMedia" />
 
-          <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="dialog = false" />
+          <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="close" />
         </template>
       </v-toolbar>
 
-      <!-- Loading state -->
-      <v-responsive v-if="loading || !videoMedia" :aspect-ratio="16 / 9" class="player-frame">
-        <div class="fill-height d-flex align-center justify-center">
-          <v-progress-circular color="primary" indeterminate size="48" />
+      <v-responsive v-if="!videoMedia" :aspect-ratio="16 / 9" class="player-frame">
+        <div class="fill-height d-flex align-center justify-center pa-4">
+          <LoadFailed v-if="failed" @retry="retry" />
+          <v-progress-circular v-else color="primary" indeterminate size="48" />
         </div>
       </v-responsive>
 
@@ -30,8 +32,8 @@
         <div
           class="player-row"
           :class="{
-            'player-row--split': uiStore.transcriptPanel && !smAndDown,
-            'player-row--hidden': uiStore.transcriptExpanded && transcriptMobileOpen,
+            'player-row--split': transcriptSide,
+            'player-row--hidden': transcriptFull,
           }"
         >
           <v-responsive :aspect-ratio="16 / 9" class="player-frame">
@@ -58,7 +60,7 @@
                     color="primary"
                     :disabled="!bestFile(videoMedia)"
                     :icon="mdiPlay"
-                    :loading="subtitleLoading"
+                    :loading="loading"
                     size="x-large"
                     variant="elevated"
                     @click="onPlayOnTv"
@@ -71,7 +73,8 @@
           </v-responsive>
 
           <TranscriptPanel
-            v-if="uiStore.transcriptPanel && !smAndDown"
+            v-if="transcriptSide"
+            v-model="transcript"
             class="transcript-side"
             :current-time="transcriptTime"
             :vtt-url="subtitleUrl"
@@ -80,7 +83,8 @@
         </div>
 
         <TranscriptPanel
-          v-if="transcriptMobileOpen"
+          v-if="transcriptBelow"
+          v-model="transcript"
           class="transcript-below"
           closable
           :current-time="transcriptTime"
@@ -90,28 +94,33 @@
         />
       </template>
 
-      <v-card-text v-if="!transcriptMobileOpen" class="px-3 pb-3 pt-0">
+      <v-card-text v-if="!transcriptBelow" class="px-3 pb-3 pt-0">
         <v-container class="px-3 pb-3 pt-1">
           <v-row :no-gutters="xs">
             <v-col cols="12" sm="6">
               <LanguageSelect
-                v-model="videoLanguage"
                 class="mt-4"
                 :icon="mdiVolumeHigh"
                 :items="availableLanguages"
                 :label="languageStore.t('ttlAudio')"
+                :loading="audioLoading"
+                :model-value="audioLanguage?.locale"
+                @update:model-value="languageStore.videoLanguage = $event"
               />
             </v-col>
 
             <v-col cols="12" sm="6">
               <LanguageSelect
-                v-model="subtitleLanguage"
                 class="mt-4"
+                :failed="subtitlesFailed"
                 :icon="mdiSubtitles"
                 :items="availableLanguages"
                 :label="languageStore.t('hdgSubtitles')"
                 :loading="subtitleLoading"
-                :message="subtitleFallbackHint"
+                :message="missingSubtitles && `${missingSubtitles.name} — ${languageStore.t('MsgNoContent')}`"
+                :model-value="subtitleLanguage?.locale"
+                @retry="retrySubtitles"
+                @update:model-value="languageStore.subtitleLanguage = $event"
               />
             </v-col>
           </v-row>
@@ -119,8 +128,9 @@
 
         <v-card-actions>
           <CastButton
-            :loading="loading || subtitleLoading"
+            :loading="loading"
             :subtitle-url="subtitleUrl"
+            :video="video"
             :video-media="videoMedia"
           />
 
@@ -128,20 +138,25 @@
 
           <TranscriptButton
             v-if="!landscapeMobile"
+            v-model="transcript"
             :loading="subtitleLoading"
-            :subtitle-url="subtitleUrl"
+            :subtitle-url="videoMedia && subtitleUrl"
           />
         </v-card-actions>
       </v-card-text>
     </v-card>
   </v-dialog>
+
+  <v-snackbar v-model="notFound">{{ languageStore.t('MsgNoContent') }}</v-snackbar>
 </template>
 
 <script setup lang="ts">
+import type { TranscriptState } from '~/features/player/transcript';
 import { mdiCastConnected, mdiClose, mdiPlay, mdiSubtitles, mdiVolumeHigh } from '@mdi/js';
 
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
+const route = useRoute();
+const router = useRouter();
 const { xs, smAndDown } = useDisplay();
 
 const landscape = ref(false);
@@ -157,11 +172,12 @@ onMounted(() => {
 onBeforeUnmount(() => landscapeQuery?.removeEventListener('change', onLandscapeChange));
 
 const landscapeMobile = computed(() => smAndDown.value && landscape.value);
-// Mobile transcript is only shown in portrait; landscape on a phone has no
-// vertical room for a stacked panel, so it is hidden there
-const transcriptMobileOpen = computed(
-  () => uiStore.transcriptPanel && smAndDown.value && !landscape.value,
-);
+
+const transcript = ref<TranscriptState>('closed');
+const transcriptSide = computed(() => transcript.value !== 'closed' && !smAndDown.value);
+// Landscape on a phone has no vertical room for a stacked panel
+const transcriptBelow = computed(() => transcript.value !== 'closed' && smAndDown.value && !landscape.value);
+const transcriptFull = computed(() => transcript.value === 'expanded' && transcriptBelow.value);
 
 const playback = usePlaybackStore();
 const { castDeviceName, isConnected, castMedia, seekTo: castSeekTo } = useCast();
@@ -169,35 +185,71 @@ const { castDeviceName, isConnected, castMedia, seekTo: castSeekTo } = useCast()
 const playerHost = ref<HTMLElement | null>(null);
 
 const {
-  loading,
-  subtitleLoading,
-  videoMedia,
-  captionUrl,
-  subtitleUrl,
+  lank,
+  video,
+  isMissing,
+  failed,
+  retry,
   availableLanguages,
-  resolvedVideoLanguage,
-  resolvedSubtitleLanguage,
-  subtitleUnavailable,
+  audioLanguage,
+  videoMedia,
+  audioLoading,
+  captionUrl,
+  subtitleLanguage,
+  missingSubtitles,
+  subtitleUrl,
+  subtitleLoading,
+  subtitlesFailed,
+  retrySubtitles,
 } = useMediaItems();
+
+// The files of the last language stay until those of the next one are in
+const loading = computed(() => audioLoading.value || subtitleLoading.value);
+
+const open = computed(() => !!route.params.videoId);
+let closing = false;
+function close() {
+  // Going back takes a moment, in which a second Escape would leave the catalog too
+  if (closing) {
+    return;
+  }
+  closing = true;
+  if (history.state.back) {
+    router.back();
+  }
+  else {
+    router.replace(`/${languageStore.siteLanguage}`);
+  }
+}
+watch(open, () => {
+  closing = false;
+  transcript.value = 'closed';
+});
+
+const notFound = ref(false);
+watch(() => open.value && isMissing.value, missing => {
+  if (missing) {
+    notFound.value = true;
+    close();
+  }
+});
 
 // The cast session is global (one device). This dialog follows its playback
 // only while it plays the video shown here.
-const cast = computed(() =>
-  playback.cast?.videoKey === uiStore.selectedVideo?.languageAgnosticNaturalKey ? playback.cast : null,
-);
+const cast = computed(() => (playback.cast?.videoKey === lank.value ? playback.cast : null));
 // A session that turns up while a video plays here (a rejoin, a cast from
 // another tab) does not take that video away
 const keepLocal = ref(false);
 watch(isConnected, connected => {
-  const video = playerHost.value?.querySelector('video');
-  keepLocal.value = connected && !!video && !video.paused;
+  const player = playerHost.value?.querySelector('video');
+  keepLocal.value = connected && !!player && !player.paused;
 });
 const onTv = computed(() => !!cast.value || (isConnected.value && !keepLocal.value));
 
 function onPlayOnTv() {
   const file = bestFile(videoMedia.value);
-  if (file && uiStore.selectedVideo) {
-    castMedia(file.progressiveDownloadURL, uiStore.selectedVideo, subtitleUrl.value);
+  if (file && video.value) {
+    castMedia(file.progressiveDownloadURL, video.value, subtitleUrl.value);
   }
 }
 const transcriptTime = computed(() => cast.value?.position ?? playback.position);
@@ -215,51 +267,16 @@ function onSeekTranscript(seconds: number) {
   }
 }
 
-const dialog = computed({
-  get: () => uiStore.videoDialog,
-  set: v => uiStore.setVideoDialog(v),
-});
-
-// The pickers show the language resolved against this video, so the field
-// always has a matching item; an explicit pick still updates the preference
-const videoLanguage = computed({
-  get: () => resolvedVideoLanguage.value.locale,
-  set: (v: string) => {
-    if (!v) {
-      return;
-    }
-    languageStore.setVideoLanguage(v);
-  },
-});
-
-const subtitleLanguage = computed({
-  get: () => resolvedSubtitleLanguage.value.locale,
-  set: (v: string) => {
-    if (!v) {
-      return;
-    }
-    languageStore.setSubtitleLanguage(v);
-  },
-});
-
-// Names the language that was asked for, since the picker now shows the fallback
-const subtitleFallbackHint = computed(() =>
-  subtitleUnavailable.value
-    ? `${languageStore.subtitleLanguageInfo.name} — ${languageStore.t('MsgNoContent')}`
-    : undefined,
-);
-
-const videoPoster = computed(
-  () => (uiStore.selectedVideo ?? videoMedia.value)?.images.wss.lg,
-);
+const videoPoster = computed(() => video.value?.images.wss?.lg);
 
 const { seekTo: playerSeekTo } = usePlyrPlayer(playerHost, {
-  media: computed(() => (dialog.value && !onTv.value ? videoMedia.value : null)),
+  media: computed(() => (open.value && !onTv.value ? videoMedia.value : null)),
   captionUrl,
   subtitleUrl,
   poster: videoPoster,
-  videoLanguage: resolvedVideoLanguage,
-  subtitleLanguage: resolvedSubtitleLanguage,
+  audioLanguage,
+  subtitleLanguage,
+  transcript,
 });
 
 // When the cast of this video ends, the local player takes over where the
@@ -275,16 +292,9 @@ watch(cast, (now, was) => {
   }
 });
 
-watch(() => uiStore.selectedVideo?.languageAgnosticNaturalKey, () => {
-  uiStore.setTranscriptPanel(false);
+watch(lank, () => {
   playback.position = 0;
   keepLocal.value = false;
-});
-
-watch(dialog, open => {
-  if (!open) {
-    uiStore.setTranscriptPanel(false);
-  }
 });
 </script>
 

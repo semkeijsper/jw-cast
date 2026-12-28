@@ -1,5 +1,11 @@
 <template>
   <v-dialog v-model="dialog" :fullscreen="xs" max-width="560px">
+    <template #activator="{ props: button }">
+      <v-btn v-bind="button" :aria-label="buttonText" :prepend-icon="mdiBookOpenBlankVariant">
+        <span v-if="!xs">{{ buttonText }}</span>
+      </v-btn>
+    </template>
+
     <v-card>
       <v-toolbar color="primary" density="compact">
         <v-toolbar-title>{{ languageStore.t('tutorialTitle') }}</v-toolbar-title>
@@ -59,21 +65,22 @@
 </template>
 
 <script setup lang="ts">
-import { mdiChevronLeft, mdiChevronRight, mdiClose, mdiCommentQuoteOutline } from '@mdi/js';
+import { mdiBookOpenBlankVariant, mdiChevronLeft, mdiChevronRight, mdiClose, mdiCommentQuoteOutline } from '@mdi/js';
 import { FEEDBACK_URL } from '~/config/links';
+import { tutorialSteps } from '~/config/tutorialSteps';
+import { uiStrings } from '~/config/uiStrings';
 
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
 const { xs } = useDisplay();
 
+const dialog = ref(false);
 const step = ref(0);
 
-const dialog = computed({
-  get: () => uiStore.tutorialDialog,
-  set: v => uiStore.setTutorialDialog(v),
-});
+// jw.org's own text for this is another phrase, so ours goes first
+const buttonText = computed(() =>
+  uiStrings[languageStore.siteLanguage]?.guide ?? languageStore.translations.lnkHelpView ?? uiStrings.en!.guide!);
 
-const steps = computed(() => languageStore.tutorialSteps);
+const steps = computed(() => tutorialSteps[languageStore.siteLanguage] ?? tutorialSteps.en!);
 const isLast = computed(() => step.value >= steps.value.length - 1);
 
 watch(dialog, open => {

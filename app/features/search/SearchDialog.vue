@@ -6,6 +6,20 @@
     scrollable
     transition="dialog-bottom-transition"
   >
+    <template #activator="{ props: button }">
+      <v-btn
+        v-if="xs"
+        v-bind="button"
+        :aria-label="languageStore.t('lnkSearch')"
+        :disabled="!languageStore.siteCode"
+        :icon="mdiMagnify"
+      />
+
+      <v-btn v-else v-bind="button" :disabled="!languageStore.siteCode" :prepend-icon="mdiMagnify">
+        {{ languageStore.t('lnkSearch') }}
+      </v-btn>
+    </template>
+
     <v-card class="d-flex flex-column">
       <v-toolbar class="flex-grow-0" color="primary">
         <!-- Search input -->
@@ -88,9 +102,9 @@
             sm="6"
           >
             <VideoCard
+              :lank="result.lank"
               :src="result.image.url"
               :title="result.title"
-              @click="onClickResult(result)"
             />
           </v-col>
         </v-row>
@@ -127,12 +141,13 @@ import { mdiClose, mdiMagnify, mdiSort } from '@mdi/js';
 import { FetchError } from 'ofetch';
 
 const languageStore = useLanguageStore();
-const uiStore = useUiStore();
-const { smAndDown } = useDisplay();
+const router = useRouter();
+const { smAndDown, xs } = useDisplay();
 
 const LIMIT = 12;
 const DEBOUNCE_MS = 400;
 
+const dialog = ref(false);
 const jwt = ref('');
 const sort = ref('rel');
 const sortKeys = ['rel', 'newest', 'oldest'];
@@ -151,11 +166,6 @@ const scrollEl = ref<{ $el: HTMLElement } | null>(null);
 function resetScroll() {
   scrollEl.value?.$el?.scrollTo({ top: 0 });
 }
-
-const dialog = computed({
-  get: () => uiStore.searchDialog,
-  set: v => uiStore.setSearchDialog(v),
-});
 
 // Debounced query setter
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -214,22 +224,25 @@ async function loadToken() {
   jwt.value = await fetchToken();
 }
 
-async function fetchVideo(langCode: string | undefined, lank: string | undefined) {
-  if (!langCode || !lank) {
-    hasError.value = true;
-    return;
-  }
+async function openLink({ lank, wtlocale, locale }: { lank?: string; wtlocale?: string; locale?: string }) {
+  const { siteCode, siteLanguage, languages } = languageStore;
+  // Some videos exist in neither the site language nor English, so the
+  // language of the link goes last
+  const linked = languages.find(l => l.code === wtlocale || l.locale === locale);
+  const choices = [[siteCode, siteLanguage], ['E', siteLanguage], [linked?.code, linked?.locale]];
   try {
-    const video = await fetchMediaItem(langCode, lank);
-    if (!video) {
-      hasError.value = true;
-      return;
+    for (const [code, language] of choices) {
+      if (lank && code && await fetchVideo(code, lank)) {
+        router.push({ params: { language, videoId: lank } });
+        searchQuery.value = '';
+        return;
+      }
     }
-    uiStore.openVideo(video);
   }
   catch {
-    hasError.value = true;
+    // Said below, as for a video that does not exist
   }
+  hasError.value = true;
 }
 
 // Guards against a slow earlier response overwriting a newer one
@@ -249,7 +262,7 @@ async function fetchResponse(query: string, { append = false, retried = false } 
   hasError.value = false;
   try {
     const data = await fetchSearch(
-      languageStore.siteLanguageInfo.code,
+      languageStore.siteCode!,
       query,
       { sort: sort.value, offset: offset.value, limit: LIMIT },
       jwt.value,
@@ -294,10 +307,6 @@ async function fetchResponse(query: string, { append = false, retried = false } 
   }
 }
 
-function onClickResult(result: SearchResult) {
-  fetchVideo(languageStore.siteLanguageInfo.code, result.lank);
-}
-
 watch(searchQuery, async value => {
   if (!value) {
     response.value = null;
@@ -310,14 +319,7 @@ watch(searchQuery, async value => {
   // Pasted jw.org finder / media-items link → open that video directly
   const parsed = parseVideoLink(value);
   if (parsed.kind === 'finder' || parsed.kind === 'mediaitems') {
-    const lang = 'wtlocale' in parsed && parsed.wtlocale
-      ? parsed.wtlocale
-      : languageStore.findLanguageByLocale(parsed.locale)?.code;
-    await fetchVideo(lang, parsed.lank);
-    // Keep the query (and the error alert) when the link failed to resolve
-    if (!hasError.value) {
-      searchQuery.value = '';
-    }
+    await openLink(parsed);
     return;
   }
 
@@ -332,7 +334,7 @@ watch(sort, () => {
 });
 
 watch(
-  () => languageStore.siteLanguageInfo,
+  () => languageStore.siteLanguage,
   () => {
     searchQuery.value = '';
     response.value = null;
@@ -344,14 +346,11 @@ watch(
 
 // Fetch the JWT lazily on first open instead of on app start; the 401
 // retry in fetchResponse covers expiry
-watch(
-  () => uiStore.searchDialog,
-  open => {
-    if (open && !jwt.value) {
-      loadToken().catch(() => {});
-    }
-  },
-);
+watch(dialog, open => {
+  if (open && !jwt.value) {
+    loadToken().catch(() => {});
+  }
+});
 </script>
 
 <style scoped>
