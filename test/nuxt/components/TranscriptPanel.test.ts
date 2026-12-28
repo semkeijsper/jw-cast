@@ -1,10 +1,8 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { uiStrings } from '~/config/uiStrings';
 import TranscriptPanel from '~/features/player/TranscriptPanel.vue';
-
-// The search-filter/highlight logic is unit-tested in test/unit/transcript.test.ts
-// (highlightSegments); these mounts cover the DOM wiring instead.
 
 const VTT = `WEBVTT
 
@@ -24,28 +22,35 @@ beforeEach(() => {
   fetchMock.mockResolvedValue(VTT);
 });
 
+let wrapper: Awaited<ReturnType<typeof mountPanel>>;
 afterEach(() => {
+  wrapper.unmount();
   fetchMock.mockReset();
   clearNuxtData();
 });
 
 async function mountPanel(currentTime: number) {
-  const wrapper = await mountSuspended(TranscriptPanel, {
+  const panel = await mountSuspended(TranscriptPanel, {
     props: { vttUrl: 'https://cdn.test/sub.vtt', currentTime },
   });
   await flushPromises();
   await flushPromises();
-  return wrapper;
+  return panel;
 }
 
 describe('TranscriptPanel', () => {
   it('marks the cue active for the current time', async() => {
-    const wrapper = await mountPanel(3);
-    expect(wrapper.find('.cue-active').text()).toContain('beta gamma');
+    wrapper = await mountPanel(3);
+    expect(wrapper.find('.cue--active').text()).toContain('beta gamma');
+  });
+
+  it('marks no cue before the first one', async() => {
+    wrapper = await mountPanel(-1);
+    expect(wrapper.find('.cue--active').exists()).toBe(false);
   });
 
   it('renders every cue from the fetched VTT', async() => {
-    const wrapper = await mountPanel(0);
+    wrapper = await mountPanel(0);
     const cues = wrapper.findAll('.cue');
     expect(cues).toHaveLength(2);
     expect(cues[0]!.text()).toContain('alpha');
@@ -53,14 +58,70 @@ describe('TranscriptPanel', () => {
   });
 
   it('emits seek with the cue start when a cue is clicked', async() => {
-    const wrapper = await mountPanel(0);
+    wrapper = await mountPanel(0);
     await wrapper.findAll('.cue')[1]!.trigger('click');
     expect(wrapper.emitted('seek')?.[0]).toEqual([2]);
   });
 
+  it('works with the keyboard', async() => {
+    wrapper = await mountPanel(0);
+    await wrapper.findAll('.cue')[1]!.trigger('keydown', { key: 'Enter' });
+    expect(wrapper.emitted('seek')?.[0]).toEqual([2]);
+  });
+
+  it('shows only the cues with the search text, and marks it', async() => {
+    fetchMock.mockResolvedValue(VTT.replace('beta gamma', 'Gamma (beta) gamma'));
+    wrapper = await mountPanel(0);
+    const search = wrapper.findComponent({ name: 'VTextField' });
+
+    await search.setValue('gamma ');
+    expect(wrapper.findAll('.cue')).toHaveLength(1);
+    expect(wrapper.findAll('mark').map(mark => mark.text())).toEqual(['Gamma', 'gamma']);
+    expect(wrapper.find('.cue').text()).toContain('Gamma (beta) gamma');
+    expect(search.props('suffix')).toBe('1 / 2');
+
+    await search.setValue('(b');
+    expect(wrapper.findAll('mark').map(mark => mark.text())).toEqual(['(b']);
+
+    await search.setValue('delta');
+    expect(wrapper.text()).toContain(uiStrings.en!.noResults);
+
+    // What the field gives when it is cleared
+    await search.setValue(null);
+    expect(wrapper.findAll('.cue')).toHaveLength(2);
+  });
+
+  it('ends the search with Escape, and only then lets it through', async() => {
+    wrapper = await mountPanel(0);
+    await wrapper.findComponent({ name: 'VTextField' }).setValue('alpha');
+    const escape = vi.fn();
+    wrapper.element.parentElement!.addEventListener('keydown', escape);
+
+    await wrapper.find('input').trigger('keydown', { key: 'Escape' });
+    expect(wrapper.findAll('.cue')).toHaveLength(2);
+    expect(escape).not.toHaveBeenCalled();
+    await wrapper.find('input').trigger('keydown', { key: 'Escape' });
+    expect(escape).toHaveBeenCalledOnce();
+  });
+
+  it('follows the video until somebody scrolls, and again after the button', async() => {
+    const scrollTo = vi.spyOn(Element.prototype, 'scrollTo').mockImplementation(() => {});
+    wrapper = await mountPanel(0);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    await wrapper.find('.cue-list').trigger('wheel');
+    await wrapper.setProps({ currentTime: 3 });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    await wrapper.find('.resume-btn').trigger('click');
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('.resume-btn').exists()).toBe(false);
+    scrollTo.mockRestore();
+  });
+
   it('shows the last subtitles that were asked for, whichever come in first', async() => {
     const answers: Record<string, (vtt: string) => void> = {};
-    const wrapper = await mountPanel(0);
+    wrapper = await mountPanel(0);
     fetchMock.mockImplementation((url: string) => new Promise(resolve => {
       answers[url] = resolve;
     }));
@@ -76,7 +137,7 @@ describe('TranscriptPanel', () => {
 
   it('offers to try again when the subtitles do not load', async() => {
     fetchMock.mockRejectedValue(new Error('offline'));
-    const wrapper = await mountPanel(0);
+    wrapper = await mountPanel(0);
     expect(wrapper.findAll('.cue')).toHaveLength(0);
 
     fetchMock.mockResolvedValue(VTT);

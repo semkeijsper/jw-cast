@@ -110,14 +110,18 @@ export async function resolveLanguages(locales: string[]) {
   return { labels, withoutSubtitles };
 }
 
-/** Waits for Plyr, then starts muted playback (autoplay is unblocked by a launch flag) */
-export async function startPlayback(page: Page) {
-  await page.waitForSelector('.plyr video', { timeout: 60_000 });
+/** Waits until the player can show a frame of its video */
+export async function waitForData(page: Page) {
   await page.waitForFunction(
-    () => (document.querySelector('.plyr video') as HTMLVideoElement | null)?.readyState ?? 0 >= 2,
+    () => ((document.querySelector('.plyr video') as HTMLVideoElement | null)?.readyState ?? 0) >= 2,
     null,
     { timeout: 60_000 },
   );
+}
+
+/** Waits for Plyr, then starts muted playback (autoplay is unblocked by a launch flag) */
+export async function startPlayback(page: Page) {
+  await waitForData(page);
   await page.evaluate(async() => {
     const video = document.querySelector('.plyr video') as HTMLVideoElement;
     video.muted = true;

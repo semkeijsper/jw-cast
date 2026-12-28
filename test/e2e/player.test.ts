@@ -1,6 +1,8 @@
+import type { Pinia } from 'pinia';
 import type { Page } from 'playwright-core';
 import { createPage, setup } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { uiStrings } from '~/config/uiStrings';
 import {
   browserSetup,
   clickPlyrControl,
@@ -13,8 +15,12 @@ import {
   startPlayback,
   VIDEO_LANK,
   waitForCues,
+  waitForData,
   waitForSubtitleTrack,
 } from './helpers';
+
+const CAPTIONS_BUTTON = '.plyr__control[data-plyr="captions"]';
+const transcriptName = uiStrings[SITE_LOCALE]!.transcript!;
 
 /**
  * Covers what unit tests structurally cannot: that a subtitle-language switch
@@ -32,20 +38,27 @@ describe('video player', async() => {
   let names: Record<string, string>;
   let labels: Record<string, string>;
   let noSubtitleLanguage: string;
-  let openedTitle: string;
 
-  const closeDialog = () => page.getByRole('button', { name: names.btnClose, exact: true }).click();
+  const closeDialog = async() => {
+    await page.getByRole('button', { name: names.btnClose, exact: true }).click();
+    await page.waitForSelector('.plyr video', { state: 'detached' });
+  };
+
+  const switchAudio = async(locale: string) => {
+    await pickLanguage(page, names.ttlAudio!, labels[locale]!);
+    await page.waitForSelector(`.plyr track[kind="captions"][srclang="${locale}"]`, { state: 'attached' });
+    await waitForData(page);
+  };
 
   beforeAll(async() => {
     names = await resolveNames();
     ({ labels, withoutSubtitles: noSubtitleLanguage } = await resolveLanguages([SITE_LOCALE, 'es']));
 
-    // Desktop viewport: the transcript control is only injected above smAndDown
+    // Desktop viewport: the player has its own transcript button above smAndDown
     page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`, {
       viewport: { width: 1440, height: 900 },
     });
     await startPlayback(page);
-    openedTitle = (await page.locator('.dialog-title').first().textContent()) ?? '';
     await markMedia(page);
   }, 300_000);
 
@@ -92,7 +105,7 @@ describe('video player', async() => {
   });
 
   it('keeps a manual captions toggle across a subtitle switch', async() => {
-    await clickPlyrControl(page, '.plyr__control[data-plyr="captions"]');
+    await clickPlyrControl(page, CAPTIONS_BUTTON);
     await page.waitForFunction(
       () => !document.querySelector('.plyr')?.classList.contains('plyr--captions-active'),
       null,
@@ -107,87 +120,122 @@ describe('video player', async() => {
     expect(off.paused).toBe(false);
 
     // Turning them back on must show the language that was picked while off
-    await clickPlyrControl(page, '.plyr__control[data-plyr="captions"]');
+    await clickPlyrControl(page, CAPTIONS_BUTTON);
     await waitForCues(page, 'es');
     expect((await playerState(page)).captionsActive).toBe(true);
   });
 
-  it('keeps the playback position across an audio-language switch', async() => {
+  it('keeps the position and the captions choice across an audio-language switch', async() => {
     const before = await playerState(page);
+    await clickPlyrControl(page, CAPTIONS_BUTTON);
 
     // A different audio language is a different file, so this one does reload
-    await pickLanguage(page, names.ttlAudio!, labels[SITE_LOCALE]!);
-    await page.waitForFunction(
-      expected => {
-        const video = document.querySelector('.plyr video') as HTMLVideoElement | null;
-        const track = video?.querySelector('track[kind="captions"]');
-        return track?.getAttribute('srclang') === expected && (video?.readyState ?? 0) >= 2;
-      },
-      SITE_LOCALE,
-      { timeout: 60_000 },
-    );
+    await switchAudio(SITE_LOCALE);
 
     const after = await playerState(page);
     expect(after.currentTime).toBeGreaterThan(before.currentTime - 1);
     expect(after.currentTime).toBeLessThan(before.currentTime + 5);
-    // The control bar is rebuilt by Plyr's source setter; ours must come back
-    expect(await page.locator('.plyr__control--transcript').count()).toBe(1);
+    expect(after.captionsActive).toBe(false);
+
+    await clickPlyrControl(page, CAPTIONS_BUTTON);
+    await switchAudio('es');
+    expect((await playerState(page)).captionsActive).toBe(true);
   });
 
-  it('resumes where it left off when the same video is reopened', async() => {
-    await page.evaluate(async() => {
-      await (document.querySelector('.plyr video') as HTMLVideoElement).play();
+  it('shows the transcript beside the video, and plays a line that is picked', async() => {
+    await page.getByRole('button', { name: transcriptName }).last().click();
+    const line = page.locator('.cue').nth(20);
+    await line.waitFor();
+    const frame = (await page.locator('.player-frame').boundingBox())!;
+    const panel = (await page.locator('.transcript-panel').boundingBox())!;
+    expect(panel.x).toBeCloseTo(frame.x + frame.width, 0);
+    expect(panel.height).toBeCloseTo(frame.height, 0);
+
+    const [time, text] = await line.locator('> span').allTextContents();
+    await page.locator('.transcript-panel input').fill(text!);
+    const hit = page.locator('.cue', { has: page.locator('mark') }).first();
+    expect(await hit.locator('mark').textContent()).toBe(text);
+
+    // The search ends, and the list goes to the line that now plays
+    await hit.click();
+    await page.waitForFunction(() => document.querySelectorAll('.cue')[20]?.classList.contains('cue--active'));
+    await page.waitForFunction(() => {
+      const list = document.querySelector('.cue-list')!.getBoundingClientRect();
+      const active = document.querySelector('.cue--active')!.getBoundingClientRect();
+      return Math.abs(active.top + active.height / 2 - list.top - list.height / 2) < 2;
     });
+    const [minutes, seconds] = time!.split(':').map(Number);
+    expect((await playerState(page)).currentTime).toBeCloseTo(minutes! * 60 + seconds!, -1);
+  });
+
+  it('fills the screen with the video and the transcript, and Escape ends only that', async() => {
+    await clickPlyrControl(page, '.plyr__control[data-plyr="fullscreen"]');
+    await page.waitForFunction(() => document.querySelector('.player-row--fullscreen') && innerHeight === document.querySelector('.player-row')!.clientHeight);
+    const size = await page.evaluate(() => {
+      const video = document.querySelector('.plyr video')!.getBoundingClientRect();
+      const panel = document.querySelector('.transcript-panel')!.getBoundingClientRect();
+      return { video: [video.width, video.height], panel: [panel.width, panel.height], screen: [innerWidth, innerHeight] };
+    });
+    expect(size.video).toEqual([size.screen[0]! - size.panel[0]!, size.screen[1]]);
+    expect(size.panel[1]).toBe(size.screen[1]);
+
+    // The only transcript button in sight
+    await clickPlyrControl(page, '.plyr__control--transcript');
+    await page.waitForSelector('.transcript-panel', { state: 'detached' });
+
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
+    await page.waitForSelector('.player-row--fullscreen', { state: 'detached' });
+    expect(await page.locator('.plyr video').count()).toBe(1);
+  });
+
+  it('starts another video at the beginning, and resumes it when it is opened again', async() => {
+    await closeDialog();
+    const card = page.locator(`.video-card:not([href$="${VIDEO_LANK}"])`).first();
+    await card.click();
+    await page.waitForSelector('.plyr video');
+    await waitForData(page);
+    expect((await playerState(page)).currentTime).toBeLessThan(1.5);
+
+    await startPlayback(page);
     await page.waitForTimeout(2000);
     const before = await playerState(page);
-
+    expect(before.currentTime).toBeGreaterThan(2);
     await closeDialog();
-    await page.waitForSelector('.plyr video', { state: 'detached', timeout: 15_000 });
 
-    await page.locator('.video-card').first().click();
-    await page.waitForSelector('.plyr video', { timeout: 60_000 });
-    // The reopened video is only the same one if the card we clicked was it
-    const reopened = (await page.locator('.dialog-title').first().textContent()) ?? '';
-    if (reopened !== openedTitle) {
-      // A different video: it must start from the beginning instead
-      await page.waitForFunction(
-        () => ((document.querySelector('.plyr video') as HTMLVideoElement | null)?.readyState ?? 0) >= 2,
-        null,
-        { timeout: 60_000 },
-      );
-      expect((await playerState(page)).currentTime).toBeLessThan(1.5);
-      return;
-    }
-
-    await page.waitForFunction(
-      () => ((document.querySelector('.plyr video') as HTMLVideoElement | null)?.currentTime ?? 0) > 0,
-      null,
-      { timeout: 30_000 },
-    );
-    expect((await playerState(page)).currentTime).toBeGreaterThan(before.currentTime - 2);
+    await card.click();
+    await page.waitForSelector('.plyr video');
+    await waitForData(page);
+    const after = await playerState(page);
+    expect(after.currentTime).toBeGreaterThan(before.currentTime - 1);
+    expect(after.currentTime).toBeLessThan(before.currentTime + 3);
   });
 
-  it('starts a different video from the beginning', async() => {
-    const current = (await page.locator('.dialog-title').first().textContent()) ?? '';
-    await closeDialog();
-    await page.waitForSelector('.plyr video', { state: 'detached', timeout: 15_000 });
+  it('shows the transcript under the video on a phone, above the cast bar', async() => {
+    await page.close();
+    page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`, { viewport: { width: 390, height: 844 } });
+    await page.waitForSelector('.plyr video');
+    await page.getByRole('button', { name: transcriptName }).click();
+    await page.waitForSelector('.cue');
+    const box = async(selector: string) => (await page.locator(selector).boundingBox())!;
+    const frame = await box('.player-frame');
+    expect((await box('.transcript-panel')).y).toBeCloseTo(frame.y + frame.height, 0);
 
-    const cards = page.locator('.video-card');
-    for (let i = 0; i < 3; i += 1) {
-      await cards.nth(i).click();
-      await page.waitForSelector('.plyr video', { timeout: 60_000 });
-      if (((await page.locator('.dialog-title').first().textContent()) ?? '') !== current) {
-        break;
-      }
-      await closeDialog();
-      await page.waitForSelector('.plyr video', { state: 'detached', timeout: 15_000 });
-    }
+    await page.evaluate(lank => {
+      const { $pinia } = (window as unknown as { useNuxtApp: () => { $pinia: Pinia } }).useNuxtApp();
+      $pinia.state.value.playback!.cast = { videoKey: lank, loading: false, position: 1e4, duration: 1e4, paused: true };
+    }, VIDEO_LANK);
+    const bar = page.locator('.cast-bar');
+    await bar.waitFor();
+    const lastLineShows = () => page.waitForFunction(() => {
+      const top = document.querySelector('.cast-bar')!.getBoundingClientRect().top;
+      const line = [...document.querySelectorAll('.cue')].at(-1)!.getBoundingClientRect();
+      return line.top > 0 && line.bottom <= top;
+    });
+    await lastLineShows();
 
-    await page.waitForFunction(
-      () => ((document.querySelector('.plyr video') as HTMLVideoElement | null)?.readyState ?? 0) >= 2,
-      null,
-      { timeout: 60_000 },
-    );
-    expect((await playerState(page)).currentTime).toBeLessThan(1.5);
+    await page.getByRole('button', { name: names.btnEnableFullScreen, exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.transcript-panel')!.getBoundingClientRect().top === 0);
+    await lastLineShows();
   });
 });
