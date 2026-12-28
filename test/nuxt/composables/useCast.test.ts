@@ -1,4 +1,3 @@
-/// <reference types="chromecast-caf-sender" />
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackStore } from '~/features/cast/playback';
