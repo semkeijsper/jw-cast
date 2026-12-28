@@ -17,10 +17,8 @@ export const uiStrings: Record<string, Translations> = {
   en: {
     guide: 'Guide',
     tutorialTitle: 'How to use JW Cast',
-    feedback: 'Feedback',
-    btnBack: 'Back',
+    btnPrevious: 'Previous',
     btnNext: 'Next',
-    btnDone: 'Done',
     lnkSource: 'Source on GitHub',
     lnkSearch: 'Search',
     searchPlaceholder: 'Search or paste jw.org link...',
@@ -64,10 +62,6 @@ export const uiStrings: Record<string, Translations> = {
   nl: {
     guide: 'Handleiding',
     tutorialTitle: 'JW Cast gebruiken',
-    feedback: 'Feedback',
-    btnBack: 'Vorige',
-    btnNext: 'Volgende',
-    btnDone: 'Klaar',
     lnkSource: 'Broncode op GitHub',
     searchPlaceholder: 'Zoek of plak jw.org link...',
     searchFailed: 'Zoeken is mislukt. Probeer het later opnieuw.',

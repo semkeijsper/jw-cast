@@ -1,11 +1,13 @@
 <template>
-  <v-card class="video-card" rounded :to="{ params: { videoId: lank } }">
-    <v-img :aspect-ratio="2 / 1" cover :src="src">
-      <div class="image-overlay d-flex align-end">
-        <v-card-title class="video-title">
-          {{ title }}
-        </v-card-title>
-      </div>
+  <v-card class="video-card" hover rounded :to="{ params: { videoId: lank } }">
+    <v-img
+      :aspect-ratio="2 / 1"
+      class="align-end"
+      cover
+      gradient="to bottom, rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.55)"
+      :src="src"
+    >
+      <v-card-title style="color: #fff">{{ title }}</v-card-title>
     </v-img>
   </v-card>
 </template>
@@ -13,25 +15,3 @@
 <script setup lang="ts">
 defineProps<{ lank: string; src: string; title: string }>();
 </script>
-
-<style scoped>
-.video-card {
-  transition: box-shadow 0.2s;
-}
-.video-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3) !important;
-}
-.image-overlay {
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.55));
-  height: 100%;
-}
-.video-title {
-  color: #fff;
-  flex: 1 1 auto;
-  hyphens: none;
-  overflow: visible;
-  text-overflow: clip;
-  user-select: none;
-  white-space: normal;
-}
-</style>

@@ -110,9 +110,6 @@ export default defineNuxtConfig({
 
   css: [
     'plyr/dist/plyr.css',
-    'swiper/css',
-    'swiper/css/navigation',
-    'swiper/css/scrollbar',
     '~/assets/styles/main.css',
   ],
 
@@ -215,12 +212,6 @@ export default defineNuxtConfig({
       'process.env.NUXT_PUBLIC_SITE_URL': JSON.stringify(siteUrlEnv),
     },
 
-    optimizeDeps: {
-      include: [
-        'plyr',
-        'swiper/modules',
-        'swiper/vue',
-      ],
-    },
+    optimizeDeps: { include: ['plyr'] },
   },
 });

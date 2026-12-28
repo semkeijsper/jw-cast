@@ -1,18 +1,4 @@
-import type { WhatsAppChannel } from '~/common/types';
-
-export const whatsappChannels: Record<string, WhatsAppChannel> = {
-  nl: {
-    link: 'https://whatsapp.com/channel/0029VbCZoduFcow3Cqnyd71W',
-    ctaLabel: 'Ontvang meldingen',
-    description:
-      'Blijf op de hoogte van nieuwe artikelen, video\'s en mededelingen op JW.ORG via WhatsApp.',
-    buttonLabel: 'Kanaal volgen',
-  },
-  en: {
-    link: 'https://whatsapp.com/channel/0029VbCWyc79xVJiIP7FEs1e',
-    ctaLabel: 'Get notifications',
-    description:
-      'Stay informed about new articles, videos, and announcements on JW.ORG through WhatsApp.',
-    buttonLabel: 'Join channel',
-  },
+export const whatsappChannels: Record<string, { label: string; link: string }> = {
+  nl: { label: 'Meldingen via WhatsApp', link: 'https://whatsapp.com/channel/0029VbCZoduFcow3Cqnyd71W' },
+  en: { label: 'Get notified on WhatsApp', link: 'https://whatsapp.com/channel/0029VbCWyc79xVJiIP7FEs1e' },
 };
