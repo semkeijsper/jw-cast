@@ -1,214 +1,159 @@
+/// <reference types="chromecast-caf-sender" />
 import type { Video } from '~/common/types';
-import type {
-  CastContextInstance,
-  CastSession,
-  CastWindow,
-  RemotePlayer,
-  RemotePlayerController,
-} from '~/features/cast/types';
 
 /**
- * Google Cast Web Sender SDK wrapper, on the Default Media Receiver.
- *
- * The receiver is the single source of truth: the playback store's `cast`
- * is recomputed from the session's media on every SDK event (`sync`). The only
- * state owned here is `loading`, which covers the gap between asking for a load
- * and the receiver reporting it. The video's identity travels in the media's
- * `customData`, so a session joined by a reload or a second tab describes
- * itself.
+ * Google's Cast SDK on the Default Media Receiver. The TV is the source of truth:
+ * `sync` reads what it plays off the SDK, and the one state kept here is
+ * `cast.loading`, until the TV reports what it was asked to load. The key of the
+ * video travels along in `customData`, so any page that joins can tell what plays.
  */
 
 const SDK_URL = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
-const RECEIVER_APP_ID = 'CC1AD845';
 const MEDIA_NAMESPACE = 'urn:x-cast:com.google.cast.media';
 const SUBTITLE_TRACK_ID = 1;
 const SESSION_ID_KEY = 'castSessionId';
-// A desktop browser that just started has not found its devices yet
-const REJOIN_RETRY_MS = 3000;
 
 const isAvailable = ref(false);
 // The device picker is open, or the picked device is still starting
 const isAwaitingDevice = ref(false);
-const castError = ref<string | null>(null);
+// A TV without media counts too
+const isConnected = ref(false);
+const castDeviceName = ref('');
+const castFailed = ref(false);
 const isMuted = ref(false);
 const volumeLevel = ref(1);
-const canSeek = ref(false);
-const canPause = ref(false);
-const castDeviceName = ref('');
-const castTitle = ref('');
-const hasCaptions = ref(false);
-const captionsEnabled = ref(false);
-// A session exists, with or without media: the receiver app is up on a device
-const isConnected = ref(false);
 
-let context: CastContextInstance | null = null;
-let remotePlayer: RemotePlayer | null = null;
-let controller: RemotePlayerController | null = null;
-// A newer castMedia call supersedes an older one that is still in flight
+let context: cast.framework.CastContext;
+let remotePlayer: cast.framework.RemotePlayer;
+let controller: cast.framework.RemotePlayerController;
+let onSessionReady: ((session: cast.framework.CastSession) => void) | null = null;
 let loadId = 0;
-let loading = false;
-let onSessionReady: ((session: CastSession) => void) | null = null;
 let statusRequestId = 0;
 
-function castWindow() {
-  return window as unknown as CastWindow;
-}
-
-function currentMedia() {
-  return context?.getCurrentSession()?.getMediaSession() ?? null;
-}
-
-function storedSessionId() {
-  try {
-    return localStorage.getItem(SESSION_ID_KEY);
-  }
-  catch {
-    return null;
-  }
-}
-
-function storeSessionId(sessionId: string) {
-  try {
-    localStorage.setItem(SESSION_ID_KEY, sessionId);
-  }
-  catch {
-    // Storage is unavailable; the session just cannot be rejoined on a later visit
-  }
-}
-
-// Joins the last session while the browser still holds it, and does nothing
-// once it is gone. There is no picker fallback: asking for a session on a
-// device restarts its receiver, which stops the video this is trying to get
-// back to
-function rejoin() {
-  const sessionId = storedSessionId();
-  if (!sessionId || isAwaitingDevice.value || context?.getCurrentSession()) {
-    return;
-  }
-  castLog('rejoin');
-  try {
-    castWindow().chrome!.cast.requestSessionById(sessionId);
-  }
-  catch (error) {
-    castLog('rejoin failed', errorCodeOf(error));
-  }
-}
-
-function sync(sessionEnded = false) {
-  if (!remotePlayer) {
-    return;
-  }
+function sync(session = context.getCurrentSession()) {
   const playback = usePlaybackStore();
+  isConnected.value = !!session;
   isMuted.value = remotePlayer.isMuted;
   volumeLevel.value = remotePlayer.volumeLevel;
-  canSeek.value = remotePlayer.canSeek;
-  canPause.value = remotePlayer.canPause;
-  castDeviceName.value = remotePlayer.displayName || castDeviceName.value;
-  isConnected.value = !sessionEnded && !!context?.getCurrentSession();
-  // The receiver still reports the previous media (or none) until the load lands
-  if (loading) {
+  if (session) {
+    // The browser of a computer escapes the name as HTML
+    castDeviceName.value = chrome.cast.unescape(session.getCastDevice().friendlyName);
+  }
+  // Until a load lands, the TV reports the video before it
+  if (playback.cast?.loading) {
     return;
   }
-  const media = sessionEnded ? null : currentMedia();
-  if (!media) {
-    playback.cast = null;
-    return;
-  }
-  castTitle.value = media.media?.metadata?.title ?? '';
-  hasCaptions.value = !!media.media?.tracks?.length;
-  captionsEnabled.value = !!media.activeTrackIds?.length;
-  playback.cast = {
-    videoKey: media.media?.customData?.videoKey ?? '',
-    loading: false,
-    position: media.getEstimatedTime(),
-    duration: media.media?.duration ?? 0,
-    paused: media.playerState === 'PAUSED',
-  };
+  const media = session?.getMediaSession();
+  // `remotePlayer` has what we asked for before the TV confirms it, `media` has not
+  playback.cast = media
+    ? {
+      videoKey: (media.media?.customData as { videoKey?: string } | null)?.videoKey ?? '',
+      title: media.media?.metadata?.title ?? '',
+      loading: false,
+      position: remotePlayer.currentTime,
+      duration: remotePlayer.duration,
+      paused: remotePlayer.isPaused,
+      captions: media.media?.tracks?.length ? !!media.activeTrackIds?.length : null,
+    }
+    : null;
 }
 
-// A joined session only learns about its media from MEDIA_STATUS broadcasts,
-// which the receiver sends on state changes alone; a paused or steadily playing
-// receiver stays silent until it is asked
-function requestStatus(session: CastSession, retry = true) {
+// A TV reports only changes, so a joined session does not know its media until it asks
+function requestStatus(session: cast.framework.CastSession, retry = true) {
   if (session.getMediaSession()) {
     return;
   }
   session
     .sendMessage(MEDIA_NAMESPACE, { type: 'GET_STATUS', requestId: ++statusRequestId })
-    .catch(error => castLog('GET_STATUS failed', errorCodeOf(error)));
+    .catch(error => castLog('GET_STATUS failed', error));
   if (retry) {
     setTimeout(() => {
-      if (context?.getCurrentSession() === session) {
+      if (context.getCurrentSession() === session) {
         requestStatus(session, false);
       }
     }, 2000);
   }
 }
 
-function configure() {
-  const w = castWindow();
-  if (context || !w.cast?.framework || !w.chrome?.cast) {
+// Joins the last session if the browser still holds it, and does nothing otherwise.
+// Never fall back to the device picker, which restarts the TV and stops its video
+function rejoin() {
+  if (isAwaitingDevice.value || context.getCurrentSession()) {
     return;
   }
   try {
-    const { framework } = w.cast;
-    const instance = framework.CastContext.getInstance();
-    instance.setOptions({
-      receiverApplicationId: RECEIVER_APP_ID,
-      autoJoinPolicy: w.chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
-    });
-    context = instance;
-    isAvailable.value = true;
-
-    remotePlayer = new framework.RemotePlayer();
-    controller = new framework.RemotePlayerController(remotePlayer);
-    controller.addEventListener(framework.RemotePlayerEventType.ANY_CHANGE, () => sync());
-
-    const { SESSION_STARTED, SESSION_RESUMED, SESSION_ENDED } = framework.SessionState;
-    instance.addEventListener(framework.CastContextEventType.SESSION_STATE_CHANGED, event => {
-      castLog('session state', event.sessionState);
-      const session = instance.getCurrentSession();
-      // A session the user just started reports RESUMED rather than STARTED
-      // when the browser sends no receiver action first (Chrome on Android)
-      if (session && (event.sessionState === SESSION_STARTED || event.sessionState === SESSION_RESUMED)) {
-        storeSessionId(session.getSessionId());
-        onSessionReady?.(session);
-        requestStatus(session);
-      }
-      const ended = event.sessionState === SESSION_ENDED;
-      if (ended) {
-        // Abandon a load the receiver will never answer
-        loadId++;
-        loading = false;
-      }
-      sync(ended);
-    });
-
-    // Auto-join can finish before the listener above is attached
-    const session = instance.getCurrentSession();
-    castLog('cast configured', { castState: instance.getCastState(), joined: !!session, remembered: !!storedSessionId() });
-    if (session) {
-      requestStatus(session);
-      sync();
+    const sessionId = localStorage.getItem(SESSION_ID_KEY);
+    if (sessionId) {
+      castLog('rejoin');
+      chrome.cast.requestSessionById(sessionId);
     }
-    rejoin();
-    setTimeout(rejoin, REJOIN_RETRY_MS);
-    // A phone that slept through the cast lost its session, not the cast
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        rejoin();
-      }
-    });
   }
   catch (error) {
-    reportCastError('configuring the Cast context failed', error);
+    castLog('rejoin failed', error);
   }
 }
 
-// The loader reads the callback once, when it runs, so the callback goes first
+// The SDK's player holds on to the media of a session that dropped, also in the
+// next one, so each session gets its own. It has to be there before the session
+function createPlayer() {
+  remotePlayer = new cast.framework.RemotePlayer();
+  controller = new cast.framework.RemotePlayerController(remotePlayer);
+  controller.addEventListener(cast.framework.RemotePlayerEventType.ANY_CHANGE, () => sync());
+}
+
+function onSessionState({ sessionState, session }: cast.framework.SessionStateEventData) {
+  castLog('session state', sessionState);
+  const { SESSION_STARTED, SESSION_RESUMED, SESSION_ENDED } = cast.framework.SessionState;
+  // Which of the two a new session reports depends on the browser
+  if (sessionState === SESSION_STARTED || sessionState === SESSION_RESUMED) {
+    try {
+      localStorage.setItem(SESSION_ID_KEY, session.getSessionId());
+    }
+    catch {
+      // Without storage a later visit cannot rejoin
+    }
+    onSessionReady?.(session);
+    requestStatus(session);
+    sync();
+  }
+  else if (sessionState === SESSION_ENDED) {
+    // The TV will never answer a load that is under way
+    loadId++;
+    usePlaybackStore().cast = null;
+    // The SDK still has the session until this event is over
+    sync(null);
+    queueMicrotask(createPlayer);
+  }
+}
+
+function configure() {
+  context = cast.framework.CastContext.getInstance();
+  context.setOptions({
+    receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+    autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
+  });
+  // While a command is unanswered the SDK's player shows nothing new, by default for 10 minutes
+  Object.assign(chrome.cast.media.timeout, { play: 5000, pause: 5000, seek: 5000 });
+  createPlayer();
+  context.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, onSessionState);
+  isAvailable.value = true;
+  castLog('cast configured', context.getCastState());
+
+  rejoin();
+  // A desktop browser that just started has not found its devices yet
+  setTimeout(rejoin, 3000);
+  // A phone that slept lost its session, while the TV plays on
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      rejoin();
+    }
+  });
+}
+
 function initCast() {
-  castWindow().__onGCastApiAvailable = available => {
-    if (available) {
+  // The SDK reads this once, when it runs, and may call it without having loaded
+  window.__onGCastApiAvailable = () => {
+    if (window.cast?.framework && window.chrome?.cast) {
       configure();
     }
   };
@@ -217,162 +162,136 @@ function initCast() {
   document.head.append(script);
 }
 
-/** Open the device picker and resolve with the session it starts. */
-function requestSession(): Promise<CastSession> {
+function requestSession() {
   isAwaitingDevice.value = true;
-  return new Promise<CastSession>((resolve, reject) => {
-    // Whichever reports the session first wins: the promise, or the session
-    // event when the SDK hands the new session to its join listener instead
+  return new Promise<cast.framework.CastSession>((resolve, reject) => {
+    // The SDK can leave its promise pending, but always reports the session
     onSessionReady = resolve;
-    context!.requestSession().then(code => {
-      const session = context!.getCurrentSession();
-      if (code || !session) {
-        reject(new CastError(code || 'session_error'));
-      }
-      else {
-        resolve(session);
-      }
-    }, reject);
+    context.requestSession().catch(reject);
   }).finally(() => {
     onSessionReady = null;
     isAwaitingDevice.value = false;
   });
 }
 
-function buildLoadRequest(videoUrl: string, video: Video, subtitleUrl: string | null, startTime: number) {
-  const { media } = castWindow().chrome!.cast;
+function buildLoadRequest(videoUrl: string, video: Video, subtitleUrl: string | null, currentTime: number) {
+  const { media } = chrome.cast;
 
-  const mediaInfo = new media.MediaInfo(videoUrl, 'video/mp4');
-  mediaInfo.metadata = new media.GenericMediaMetadata();
-  mediaInfo.metadata.title = video.title;
-  mediaInfo.customData = { videoKey: video.languageAgnosticNaturalKey };
-
-  // Without an explicit style the receiver renders subtitles in a monospaced
-  // font on some devices
-  const style = new media.TextTrackStyle();
-  style.fontGenericFamily = media.TextTrackFontGenericFamily.SANS_SERIF;
-  style.fontScale = 1;
-  style.foregroundColor = '#FFFFFFFF';
-  style.backgroundColor = '#00000000';
-  style.edgeType = media.TextTrackEdgeType.OUTLINE;
-  style.edgeColor = '#000000FF';
-  mediaInfo.textTrackStyle = style;
-
-  const request = new media.LoadRequest(mediaInfo);
-  request.currentTime = startTime;
+  // Without a style some devices show subtitles in a monospaced font
+  const textTrackStyle = Object.assign(new media.TextTrackStyle(), {
+    fontGenericFamily: media.TextTrackFontGenericFamily.SANS_SERIF,
+    fontScale: 1,
+    foregroundColor: '#FFFFFFFF',
+    backgroundColor: '#00000000',
+    edgeType: media.TextTrackEdgeType.OUTLINE,
+    edgeColor: '#000000FF',
+  });
+  const mediaInfo = Object.assign(new media.MediaInfo(videoUrl, 'video/mp4'), {
+    metadata: Object.assign(new media.GenericMediaMetadata(), { title: video.title }),
+    customData: { videoKey: video.languageAgnosticNaturalKey },
+    textTrackStyle,
+  });
+  const request = Object.assign(new media.LoadRequest(mediaInfo), { currentTime });
   if (subtitleUrl) {
-    const track = new media.Track(SUBTITLE_TRACK_ID, media.TrackType.TEXT);
-    track.trackContentId = subtitleUrl;
-    track.trackContentType = 'text/vtt';
-    track.subtype = media.TextTrackType.SUBTITLES;
-    track.name = 'Subtitles';
-    mediaInfo.tracks = [track];
+    mediaInfo.tracks = [Object.assign(new media.Track(SUBTITLE_TRACK_ID, media.TrackType.TEXT), {
+      trackContentId: subtitleUrl,
+      trackContentType: 'text/vtt',
+      subtype: media.TextTrackType.SUBTITLES,
+      name: 'Subtitles',
+    })];
     request.activeTrackIds = [SUBTITLE_TRACK_ID];
   }
   return request;
 }
 
-/**
- * Cast a video file, continuing from the local player's position. The local
- * player is left alone until a session exists, so a dismissed device picker
- * changes nothing.
- */
-async function castMedia(videoUrl: string, video: Video, subtitleUrl: string | null = null): Promise<boolean> {
-  if (!context) {
-    return false;
-  }
+async function load(session: cast.framework.CastSession, videoUrl: string, video: Video, subtitleUrl: string | null) {
   const playback = usePlaybackStore();
   const id = ++loadId;
-  castError.value = null;
-  castLog('castMedia', { hasSession: !!context.getCurrentSession(), castState: context.getCastState() });
+  const videoKey = video.languageAgnosticNaturalKey;
+  // Another quality of the video on the TV goes on from there
+  const position = playback.cast?.videoKey === videoKey ? playback.cast.position : playback.position;
+  playback.cast = { videoKey, title: video.title, loading: true, position, duration: 0, paused: false, captions: null };
   try {
-    const session = context.getCurrentSession() ?? await requestSession();
-    const videoKey = video.languageAgnosticNaturalKey;
-    // A recast of the video already on the receiver (another quality) continues from there
-    const startTime = playback.cast?.videoKey === videoKey ? playback.cast.position : playback.position;
-    loading = true;
-    castTitle.value = video.title;
-    playback.cast = { videoKey, loading: true, position: startTime, duration: 0, paused: false };
-
-    await session.loadMedia(buildLoadRequest(videoUrl, video, subtitleUrl, startTime));
+    await session.loadMedia(buildLoadRequest(videoUrl, video, subtitleUrl, position));
     castLog('media loaded');
-    if (id === loadId) {
-      loading = false;
-      sync();
-      // Some receivers ignore LoadRequest.currentTime
-      if (startTime > 5 && Math.abs((currentMedia()?.getEstimatedTime() ?? startTime) - startTime) > 5) {
-        seekTo(startTime);
-      }
-    }
-    return true;
   }
   catch (error) {
-    const code = errorCodeOf(error);
-    // A dismissed device picker is not a failure, nor is a load a newer one replaced
-    if (code !== 'cancel' && id === loadId) {
-      reportCastError('failed to start playback', error);
-      castError.value = code;
+    if (id === loadId) {
+      throw error;
     }
-    return false;
   }
   finally {
-    // On failure this falls back to whatever the receiver is still playing
-    if (id === loadId && loading) {
-      loading = false;
+    // After a failure this shows what the TV is still playing
+    if (id === loadId) {
+      playback.cast.loading = false;
       sync();
     }
+  }
+  // Some TVs ignore the position in the request
+  if (id === loadId && Math.abs(remotePlayer.currentTime - position) > 5) {
+    seekTo(position);
   }
 }
 
-function clearCastError() {
-  castError.value = null;
+async function castMedia(videoUrl: string, video: Video, subtitleUrl: string | null) {
+  // A double tap in the menu: the SDK refuses a second request
+  if (isAwaitingDevice.value) {
+    return;
+  }
+  castFailed.value = false;
+  castLog('castMedia', context.getCastState());
+  try {
+    // The local player plays on until there is a session, so a dismissed picker changes nothing
+    const session = context.getCurrentSession() ?? await requestSession();
+    await load(session, videoUrl, video, subtitleUrl);
+  }
+  catch (error) {
+    if (error !== 'cancel') {
+      castFailed.value = true;
+      reportCastError('failed to start playback', error);
+    }
+  }
 }
 
 function togglePlay() {
-  controller?.playOrPause();
+  controller.playOrPause();
 }
 
 function toggleMute() {
-  controller?.muteOrUnmute();
+  controller.muteOrUnmute();
 }
 
 function setVolume(level: number) {
-  if (remotePlayer && controller) {
-    remotePlayer.volumeLevel = level;
-    controller.setVolumeLevel();
+  remotePlayer.volumeLevel = level;
+  controller.setVolumeLevel();
+  if (remotePlayer.isMuted) {
+    controller.muteOrUnmute();
   }
+  // The SDK has no event for what we set ourselves
+  sync();
 }
 
 function seekTo(seconds: number) {
-  if (remotePlayer && controller) {
-    const duration = currentMedia()?.media?.duration || Infinity;
-    remotePlayer.currentTime = Math.min(Math.max(seconds, 0), duration);
-    controller.seek();
-  }
-}
-
-function skip(deltaSeconds: number) {
-  seekTo((currentMedia()?.getEstimatedTime() ?? 0) + deltaSeconds);
+  remotePlayer.currentTime = seconds;
+  controller.seek();
+  sync();
 }
 
 function toggleCaptions() {
-  const media = currentMedia();
-  if (!media || !hasCaptions.value) {
+  const media = context.getCurrentSession()?.getMediaSession();
+  if (!media) {
     return;
   }
-  const enable = !captionsEnabled.value;
-  const request = new (castWindow().chrome!.cast.media.EditTracksInfoRequest)(enable ? [SUBTITLE_TRACK_ID] : []);
-  media.editTracksInfo(
-    request,
-    () => {
-      captionsEnabled.value = enable;
-    },
-    error => reportCastError('switching captions failed', error),
-  );
+  const trackIds = media.activeTrackIds?.length ? [] : [SUBTITLE_TRACK_ID];
+  media.editTracksInfo(new chrome.cast.media.EditTracksInfoRequest(trackIds), () => {
+    // A TV may leave an empty list out of its answer
+    media.activeTrackIds = trackIds;
+    sync();
+  }, error => reportCastError('switching subtitles failed', error));
 }
 
 function stopCasting() {
-  context?.endCurrentSession(true);
+  context.endCurrentSession(true);
 }
 
 export function useCast() {
@@ -380,23 +299,16 @@ export function useCast() {
     isAvailable,
     isAwaitingDevice,
     isConnected,
-    castError,
-    clearCastError,
+    castDeviceName,
+    castFailed,
     isMuted,
     volumeLevel,
-    canSeek,
-    canPause,
-    castDeviceName,
-    castTitle,
-    hasCaptions,
-    captionsEnabled,
     initCast,
     castMedia,
     togglePlay,
     toggleMute,
     setVolume,
     seekTo,
-    skip,
     toggleCaptions,
     stopCasting,
   };

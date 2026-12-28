@@ -1,15 +1,26 @@
 <template>
   <v-slide-y-reverse-transition>
     <v-card
-      v-if="playback.cast || isConnected"
-      class="cast-bar"
+      v-if="cast || isConnected"
+      class="cast-bar px-4 py-2"
       :class="{ 'cast-bar-desktop': mdAndUp }"
       elevation="5"
+      @touchcancel="onTouchCancel"
     >
-      <div v-if="!playback.cast && isConnected" class="d-flex align-center px-4 py-2">
-        <v-icon class="mr-2" color="primary" :icon="mdiCastConnected" size="small" />
+      <div class="d-flex align-center">
+        <v-progress-circular
+          v-if="cast?.loading"
+          color="primary"
+          indeterminate
+          size="16"
+          width="2"
+        />
 
-        <div class="text-truncate text-body-medium font-weight-medium">{{ castDeviceName }}</div>
+        <v-icon v-else color="primary" :icon="mdiCastConnected" size="small" />
+
+        <div class="mx-2 text-truncate text-body-medium">
+          <span v-if="cast" class="font-weight-medium">{{ cast.title }} · </span>{{ castDeviceName }}
+        </div>
 
         <v-spacer />
 
@@ -22,94 +33,60 @@
         />
       </div>
 
-      <template v-else>
-        <div class="d-flex align-center px-4 pt-2">
-          <v-progress-circular
-            v-if="isConnecting"
-            class="mr-2"
-            color="primary"
-            indeterminate
-            size="16"
-            width="2"
-          />
+      <template v-if="cast">
+        <div class="seek-row d-flex align-center">
+          <v-progress-linear v-if="cast.loading" color="primary" indeterminate rounded />
 
-          <v-icon
-            v-else
-            class="mr-2"
-            color="primary"
-            :icon="mdiCastConnected"
-            size="small"
-          />
+          <template v-else>
+            <span class="time-label text-body-small text-medium-emphasis">{{ formatTime(time) }}</span>
 
-          <div class="text-truncate text-body-medium">
-            <span class="font-weight-medium">{{ castTitle }}</span>
-            <span v-if="castDeviceName" class="text-medium-emphasis"> &middot; {{ castDeviceName }}</span>
-          </div>
+            <v-slider
+              class="mx-3"
+              :disabled="!cast.duration"
+              :max="cast.duration || 1"
+              :model-value="time"
+              :name="languageStore.t('lblProgressBar')"
+              :step="1"
+              @end="onDragEnd"
+              @start="dragging = true"
+              @update:model-value="seek"
+            />
 
-          <v-spacer />
-
-          <v-btn
-            :aria-label="languageStore.t('lblDisconnectCast')"
-            density="comfortable"
-            :icon="mdiCastOff"
-            size="small"
-            @click="stopCasting"
-          />
+            <span class="time-label text-body-small text-medium-emphasis">{{ formatTime(cast.duration) }}</span>
+          </template>
         </div>
 
-        <div v-if="isConnecting" class="d-flex align-center px-4 seek-row">
-          <v-progress-linear color="primary" indeterminate rounded />
-        </div>
-
-        <div v-else class="d-flex align-center px-4 seek-row">
-          <span class="time-label text-body-small text-medium-emphasis">{{ formatTime(displayTime) }}</span>
-
-          <v-slider
-            class="mx-3"
-            :disabled="!canSeek"
-            :max="duration || 1"
-            :min="0"
-            :model-value="displayTime"
-            :name="languageStore.t('lblProgressBar')"
-            @end="onSeekEnd"
-            @start="onSeekStart"
-            @update:model-value="onSeekInput"
-          />
-
-          <span class="time-label text-body-small text-medium-emphasis">{{ formatTime(duration) }}</span>
-        </div>
-
-        <div class="d-flex align-center px-4 pb-2">
+        <div class="d-flex align-center">
           <v-btn
             aria-label="−10 s"
             density="comfortable"
-            :disabled="!canSeek"
+            :disabled="!cast.duration"
             :icon="mdiRewind10"
-            @click="skip(-10)"
+            @click="seek(time - 10)"
           />
 
           <v-btn
-            :aria-label="languageStore.t(isPaused ? 'btnPlay' : 'btnPause')"
+            :aria-label="languageStore.t(cast.paused ? 'btnPlay' : 'btnPause')"
             density="comfortable"
-            :disabled="!canPause"
-            :icon="isPaused ? mdiPlay : mdiPause"
+            :disabled="cast.loading"
+            :icon="cast.paused ? mdiPlay : mdiPause"
             @click="togglePlay"
           />
 
           <v-btn
             aria-label="+10 s"
             density="comfortable"
-            :disabled="!canSeek"
+            :disabled="!cast.duration"
             :icon="mdiFastForward10"
-            @click="skip(10)"
+            @click="seek(time + 10)"
           />
 
           <v-btn
-            v-if="hasCaptions"
-            :aria-label="languageStore.t(captionsEnabled ? 'btnDisableSubtitles' : 'btnEnableSubtitles')"
-            :color="captionsEnabled ? 'primary' : undefined"
+            v-if="cast.captions !== null"
+            :aria-label="languageStore.t(cast.captions ? 'btnDisableSubtitles' : 'btnEnableSubtitles')"
+            :color="cast.captions ? 'primary' : undefined"
             density="comfortable"
-            :icon="captionsEnabled ? mdiClosedCaption : mdiClosedCaptionOutline"
+            :icon="cast.captions ? mdiClosedCaption : mdiClosedCaptionOutline"
             @click="toggleCaptions"
           />
 
@@ -126,7 +103,6 @@
           <v-slider
             class="volume-slider flex-grow-0 ml-1"
             :max="1"
-            :min="0"
             :model-value="isMuted ? 0 : volumeLevel"
             :name="languageStore.t('lblVolumeLevel')"
             :step="0.05"
@@ -148,70 +124,51 @@ const {
   isConnected,
   isMuted,
   volumeLevel,
-  canSeek,
-  canPause,
   castDeviceName,
-  castTitle,
-  hasCaptions,
-  captionsEnabled,
   togglePlay,
   toggleMute,
   setVolume,
   seekTo,
-  skip,
   toggleCaptions,
   stopCasting,
 } = useCast();
 
-const isConnecting = computed(() => !!playback.cast?.loading);
-const isPaused = computed(() => !!playback.cast?.paused);
-const currentTime = computed(() => playback.cast?.position ?? 0);
-const duration = computed(() => playback.cast?.duration ?? 0);
+const cast = computed(() => playback.cast);
 
-// While the user drags the seek slider, show the drag position instead of
-// the (still updating) playback position; only seek on release. After release,
-// keep showing the target position until the receiver reports a playback
-// position near it — otherwise the slider bounces back for a moment.
-const seeking = ref(false);
-const seekPosition = ref(0);
-const pendingSeek = ref<number | null>(null);
-
-const displayTime = computed(() => {
-  if (seeking.value) {
-    return seekPosition.value;
-  }
-  return pendingSeek.value ?? currentTime.value;
+// Dragging, a held key and quick taps end in one jump, not in one for each step
+const target = ref<number | null>(null);
+const time = computed(() => target.value ?? cast.value?.position ?? 0);
+const dragging = ref(false);
+let timer: ReturnType<typeof setTimeout>;
+function seek(seconds: number) {
+  const to = Math.min(Math.max(seconds, 0), cast.value?.duration ?? 0);
+  target.value = to;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (!dragging.value) {
+      target.value = null;
+      seekTo(to);
+    }
+  }, 300);
+}
+function onDragEnd(seconds: number) {
+  dragging.value = false;
+  seek(seconds);
+}
+// When the phone takes a touch over, Vuetify sees no end and takes every later swipe for the drag
+function onTouchCancel(event: TouchEvent) {
+  event.target?.dispatchEvent(new TouchEvent('touchend', { changedTouches: [...event.changedTouches] }));
+}
+// The slider can go away during a drag, and then never reports the end of it
+watch(() => !cast.value || cast.value.loading, () => {
+  clearTimeout(timer);
+  dragging.value = false;
+  target.value = null;
 });
-
-watch(currentTime, time => {
-  if (pendingSeek.value !== null && Math.abs(time - pendingSeek.value) < 3) {
-    pendingSeek.value = null;
-  }
-});
-
-function onSeekStart(value: number) {
-  seeking.value = true;
-  seekPosition.value = value;
-}
-
-function onSeekInput(value: number) {
-  if (seeking.value) {
-    seekPosition.value = value;
-  }
-}
-
-function onSeekEnd(value: number) {
-  seeking.value = false;
-  pendingSeek.value = value;
-  seekTo(value);
-  // Failsafe: never show a stale target for more than a few seconds
-  setTimeout(() => {
-    pendingSeek.value = null;
-  }, 5000);
-}
 </script>
 
 <style scoped>
+/* VideoDialog leaves this height free on a phone: --cast-bar */
 .cast-bar {
   position: fixed;
   bottom: 0;
@@ -220,10 +177,6 @@ function onSeekEnd(value: number) {
   z-index: 10000;
   border-radius: 0;
   border-top: thin solid rgba(var(--v-theme-on-surface), 0.12);
-}
-
-.seek-row {
-  min-height: 32px;
 }
 
 .cast-bar-desktop {
@@ -235,6 +188,10 @@ function onSeekEnd(value: number) {
   max-width: calc(100vw - 32px);
   border-radius: 8px;
   border-top: none;
+}
+
+.seek-row {
+  min-height: 32px;
 }
 
 .time-label {

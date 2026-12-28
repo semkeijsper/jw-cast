@@ -1,14 +1,17 @@
 export interface CastPlayback {
   videoKey: string;
-  // True from the load request until the receiver reports the media
+  title: string;
+  // Until the TV reports what it was asked to load
   loading: boolean;
   position: number;
   duration: number;
   paused: boolean;
+  // null when the video was cast without subtitles
+  captions: boolean | null;
 }
 
 export const usePlaybackStore = defineStore('playback', () => {
-  // What the receiver is playing, written by useCast; null when nothing is cast
+  // What the TV is playing, written by useCast; null when nothing is cast
   const cast = ref<CastPlayback | null>(null);
   // Where the selected video is in the local player. It outlives the player,
   // so it is also where the next one starts

@@ -1,14 +1,9 @@
 <template>
-  <v-snackbar
-    v-model="visible"
-    color="error"
-    location="top"
-    :timeout="6000"
-  >
-    {{ languageStore.t('castFailed') }}
+  <v-snackbar v-model="castFailed" color="error" location="top" :timeout="6000">
+    {{ languageStore.t('lblCast') }}: {{ languageStore.t('msgGeneralErrorDialogBody') }}
 
     <template #actions>
-      <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="clearCastError" />
+      <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="castFailed = false" />
     </template>
   </v-snackbar>
 </template>
@@ -17,14 +12,5 @@
 import { mdiClose } from '@mdi/js';
 
 const languageStore = useLanguageStore();
-const { castError, clearCastError } = useCast();
-
-const visible = computed({
-  get: () => castError.value !== null,
-  set: v => {
-    if (!v) {
-      clearCastError();
-    }
-  },
-});
+const { castFailed } = useCast();
 </script>
