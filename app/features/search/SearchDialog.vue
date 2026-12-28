@@ -1,6 +1,7 @@
 <template>
   <v-dialog
     v-model="dialog"
+    :aria-label="languageStore.t('lnkSearch')"
     class="search"
     :fullscreen="smAndDown"
     max-width="1100px"
@@ -49,7 +50,7 @@
           :item-value="sortKeyOf"
           :items="firstPage.sorts"
           :prepend-icon="mdiSort"
-          width="220"
+          width="250"
         />
       </div>
 
@@ -57,7 +58,13 @@
         <v-divider />
 
         <!-- The key starts the list over, at the top -->
-        <v-infinite-scroll :key="`${sort} ${query}`" class="flex-grow-1 pa-4" color="primary" @load="load">
+        <v-infinite-scroll
+          :key="`${sort} ${query}`"
+          class="flex-grow-1 pa-4"
+          color="primary"
+          tabindex="0"
+          @load="load"
+        >
           <v-row class="flex-grow-0">
             <v-col
               v-for="result in results"
@@ -131,7 +138,7 @@ const message = computed(() => {
   if (link.value) {
     return languageStore.t('MsgNoContent');
   }
-  return pages.value[0]?.messages.map(m => messageText(m.message)).join('\n') || languageStore.t('noSearchResultsText');
+  return pages.value[0]?.messages.map(m => plainText(m.message)).join('\n') || languageStore.t('noSearchResultsText');
 });
 
 async function load({ done }: { done: (status: 'ok' | 'empty' | 'error') => void }) {

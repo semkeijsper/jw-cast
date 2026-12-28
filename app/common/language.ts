@@ -61,9 +61,9 @@ export const useLanguageStore = defineStore('language', () => {
 
   /** Our text, or else jw.org's, or else English. Empty while jw.org's may still come */
   function t(key: TextKey): string {
-    return locales[siteLanguage.value]?.[key]
+    return plainText(locales[siteLanguage.value]?.[key]
       ?? texts.data.value[key]
-      ?? (texts.status.value === 'pending' ? '' : locales.en[key]);
+      ?? (texts.status.value === 'pending' ? '' : locales.en[key]));
   }
 
   return {

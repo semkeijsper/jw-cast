@@ -1,5 +1,11 @@
 <template>
-  <v-dialog v-model="dialog" :fullscreen="xs" max-width="560px" scrollable>
+  <v-dialog
+    v-model="dialog"
+    :aria-label="languageStore.t('lnkHelpView')"
+    :fullscreen="xs"
+    max-width="560px"
+    scrollable
+  >
     <template #activator="{ props: button }">
       <v-btn v-bind="button" :aria-label="languageStore.t('lnkHelpView')" :prepend-icon="mdiBookOpenBlankVariant">
         <span v-if="!xs">{{ languageStore.t('lnkHelpView') }}</span>

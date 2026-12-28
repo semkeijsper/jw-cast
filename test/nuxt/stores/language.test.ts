@@ -125,6 +125,16 @@ describe('t()', () => {
     expect(store.t('lnkHelpView')).toBe('Handleiding');
   });
 
+  it('shows no HTML, which some texts of jw.org have', async() => {
+    fetchTranslations.mockResolvedValue({ lblCast: '<EM>Cast</EM>', lblNowPlaying: 'En cours&nbsp;' });
+    await visit('/sq');
+    fetchLanguages.mockResolvedValue([{ ...swahili, locale: 'sq', code: 'AL' }]);
+    const store = useLanguageStore();
+
+    await vi.waitFor(() => expect(store.t('lblCast')).toBe('Cast'));
+    expect(store.t('lblNowPlaying')).toBe('En cours');
+  });
+
   it('has our own text at once', async() => {
     await visit('/nl');
     expect(useLanguageStore().t('retry')).toBe(locales.nl!.retry);

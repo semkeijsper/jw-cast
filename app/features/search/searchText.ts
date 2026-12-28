@@ -27,9 +27,3 @@ export function parseVideoLink(text: string): VideoLink | null {
 export function sortKeyOf(sort: { link: string }): string | null {
   return new URLSearchParams(sort.link.split('?', 2)[1]).get('sort');
 }
-
-/** jw.org writes its messages in HTML, with a list of tips */
-export function messageText(html: string): string {
-  const { body } = new DOMParser().parseFromString(html.replaceAll('<li>', '\n• '), 'text/html');
-  return body.textContent.trim();
-}
