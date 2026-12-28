@@ -60,7 +60,6 @@ One plain question, never a code review:
 | Routing | Vue Router 4 via Nuxt pages/ |
 | Video player | Plyr (dynamic import, client-only) |
 | Chromecast | Google Cast Web Sender SDK (Default Media Receiver) |
-| Carousel | Swiper 14 via `swiper/vue` |
 | HTTP client | `$fetch` (Nuxt built-in, via ofetch) via typed wrappers in `common/api.ts` and `features/search/searchApi.ts` |
 | Analytics | Google Analytics 4 via `nuxt-gtag` module (measurement ID in `nuxt.config.ts`; SPA page views rely on GA4 Enhanced Measurement history tracking). Only in a build with `GOOGLE_ANALYTICS=true`, see Deployment |
 | Package manager | pnpm (node >= 22) |
@@ -106,10 +105,9 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 - Scoped CSS (plain, not SCSS) inside `.vue` files; page-wide rules live in `assets/styles/main.css`
 - Props that every button, list, field or slider repeats are Vuetify `defaults` in `nuxt.config.ts`
 - Icons are imported from `@mdi/js` where they are used, so a build holds only those. A button with only an icon needs an `aria-label` from `t(key)`; the browser suite finds it by that name
-- Vuetify grid (`v-container`, `v-row`, `v-col`) for layout; use `<PageSection>` for the centered max-width page sections
+- Vuetify grid (`v-container`, `v-row`, `v-col`) for layout; the width of the page is `$container-max-widths` in `settings.scss`
 - Responsive breakpoints via `useDisplay()`, which is auto-imported
 - Dark mode follows the device; Vuetify does that by itself
-- Image gradient overlay: `<div class="image-overlay">` inside `<v-img>` with `background: linear-gradient(...)`
 - Video/search result cards: always use the shared `VideoCard.vue` (`lank`, `src`, `title` props; it links to the video) — do not duplicate card markup in consumers
 
 ### TypeScript
@@ -256,7 +254,7 @@ Old Chromium for Linux is `<number>/chrome-linux.zip` under `https://commondatas
 
 ## Dependencies
 
-- **Keep one copy of `vue`**: `@nuxt/test-utils` can pull a second one alongside the app's, which splits Vuetify onto a different Vue runtime and breaks its directives (`v-intersect` → blank `v-img`s, dead swiper). Run `pnpm dedupe` if that happens.
+- **Keep one copy of `vue`**: `@nuxt/test-utils` can pull a second one alongside the app's, which splits Vuetify onto a different Vue runtime and breaks its directives (`v-intersect` → blank `v-img`s). Run `pnpm dedupe` if that happens.
 - `pnpm install` stops on a package with an install script that `allowBuilds` in `pnpm-workspace.yaml` does not name.
 
 ## Deployment

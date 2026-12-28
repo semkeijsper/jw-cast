@@ -1,12 +1,7 @@
-import type { TutorialStep } from '~/common/types';
 import { mdiCast, mdiClosedCaptionOutline, mdiPlayCircleOutline, mdiTextBoxSearchOutline, mdiTranslate } from '@mdi/js';
 
-/**
- * On-site tutorial content shown in TutorialDialog, keyed by locale with an
- * `en` fallback (mirrors whatsappChannels). Add a locale block to translate
- * the walkthrough into a new language.
- */
-export const tutorialSteps: Record<string, TutorialStep[]> = {
+/** The guide, by locale. Every other language shows the English one */
+export const tutorialSteps: Record<string, { icon: string; title: string; body: string }[]> = {
   nl: [
     {
       icon: mdiTranslate,
