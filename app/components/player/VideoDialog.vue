@@ -41,21 +41,9 @@
           }"
         >
           <v-responsive :aspect-ratio="16 / 9" class="player-frame">
-            <!-- Exclusive playback: while casting, the local player is torn
-                 down and replaced by a placeholder; CastBar has the controls.
-                 Plyr's destroy() swaps the <video> for an internal clone, so
-                 the v-if must sit on a Vue-owned wrapper — never the Plyr
-                 element itself — or the clone orphans on teardown. -->
-            <div v-if="!castActive" class="player-host">
-              <video
-                ref="playerEl"
-                class="player-video"
-                controls
-                crossorigin="anonymous"
-                playsinline
-                :poster="videoPoster"
-              />
-            </div>
+            <!-- Exclusive playback: while casting, the local player makes way
+                 for a placeholder; CastBar has the controls -->
+            <div v-if="!cast" ref="playerHost" class="player-host" />
 
             <v-img
               v-else
@@ -65,7 +53,7 @@
               :src="videoPoster"
             >
               <div class="cast-placeholder-overlay d-flex flex-column align-center justify-center">
-                <v-progress-circular v-if="isCastConnecting" color="white" indeterminate size="48" />
+                <v-progress-circular v-if="cast?.loading" color="white" indeterminate size="48" />
 
                 <template v-else>
                   <v-icon color="white" size="56">mdi-cast-connected</v-icon>
@@ -123,7 +111,6 @@
         <v-card-actions>
           <CastButton
             :loading="loading || subtitleLoading"
-            :start-time="localStartTime"
             :subtitle-url="subtitleUrl"
             :video-media="videoMedia"
           />
@@ -170,7 +157,7 @@ const transcriptMobileOpen = computed(
 const playback = usePlaybackStore();
 const { castDeviceName, seekTo: castSeekTo } = useCast();
 
-const playerEl = ref<HTMLVideoElement | null>(null);
+const playerHost = ref<HTMLElement | null>(null);
 
 const {
   loading,
@@ -182,21 +169,17 @@ const {
   resolvedVideoLanguage,
   resolvedSubtitleLanguage,
   subtitleUnavailable,
-} = useMediaItems(() => captureResume());
+} = useMediaItems();
 
-// The cast session is global (one device); the store's cast slice carries the
-// video being cast, so this dialog mirrors it only when that video is the one
-// it is showing. Browsing to a different video falls back to local playback.
-const castActive = computed(() => playback.isCastTarget(uiStore.selectedVideo));
-const isCasting = computed(() => playback.isCastingVideo(uiStore.selectedVideo));
-const isCastConnecting = computed(() => castActive.value && !isCasting.value);
-// Local position of the open video — the cast starts here on handoff
-const localStartTime = computed(() => playback.localPositionOf(uiStore.selectedVideo));
-// Transcript clock follows whichever transport owns this video
-const transcriptTime = computed(() => playback.positionFor(uiStore.selectedVideo));
+// The cast session is global (one device). This dialog follows it only while
+// it plays the video shown here; any other video plays locally.
+const cast = computed(() =>
+  playback.cast?.videoKey === uiStore.selectedVideo?.languageAgnosticNaturalKey ? playback.cast : null,
+);
+const transcriptTime = computed(() => cast.value?.position ?? playback.position);
 
 function onSeekTranscript(seconds: number) {
-  if (isCasting.value) {
+  if (cast.value) {
     castSeekTo(seconds);
   }
   else {
@@ -242,15 +225,8 @@ const videoPoster = computed(
   () => (uiStore.selectedVideo ?? videoMedia.value)?.images.wss.lg,
 );
 
-const {
-  loadPlayer,
-  captureResume,
-  markResume,
-  resetResume,
-  seekTo: playerSeekTo,
-  destroy: destroyPlayer,
-} = usePlyrPlayer(playerEl, {
-  videoMedia,
+const { seekTo: playerSeekTo } = usePlyrPlayer(playerHost, {
+  media: computed(() => (dialog.value && !cast.value ? videoMedia.value : null)),
   captionUrl,
   subtitleUrl,
   poster: videoPoster,
@@ -258,58 +234,26 @@ const {
   subtitleLanguage: resolvedSubtitleLanguage,
 });
 
-// Exclusive playback: destroy the local player when casting takes over
-// (the <video> is v-if'd out); rebuild it at the last cast position when the
-// cast ends while the dialog is still open
-watch(castActive, active => {
-  if (active) {
-    destroyPlayer();
-  }
-  else if (uiStore.videoDialog) {
-    markResume(playback.lastCastPosition);
-    nextTick(() => loadPlayer());
+// When the cast of this video ends, the local player takes over where the
+// receiver was. `playback.cast` still being set means the dialog merely moved
+// on to another video.
+watch(cast, (now, was) => {
+  if (was && !now && !playback.cast) {
+    const finished = was.duration > 0 && was.position >= was.duration - 3;
+    playback.position = finished ? 0 : was.position;
   }
 });
 
-// Re-init player once media is loaded
-watch(loading, async isLoading => {
-  if (!isLoading) {
-    await nextTick();
-    loadPlayer();
-  }
+watch(() => uiStore.selectedVideo?.languageAgnosticNaturalKey, () => {
+  uiStore.setTranscriptPanel(false);
+  playback.position = 0;
 });
 
-// Stop playback when the dialog closes (URL sync lives in useVideoRoute)
-watch(
-  () => uiStore.videoDialog,
-  open => {
-    if (!open) {
-      // Capture before destroy — destroyPlayer clears the local slice
-      // captureResume falls back to, and reopening resumes from here
-      captureResume();
-      destroyPlayer();
-      uiStore.setTranscriptPanel(false);
-    }
-    else if (open && uiStore.selectedVideo) {
-      // Reopening the same video remounts the dialog's <video> element without
-      // any media watcher firing, so the player must be re-initialized here
-      nextTick(() => loadPlayer());
-    }
-  },
-);
-
-// New video selected — close the transcript and forget the old position
-// (media reloading itself is handled inside useMediaItems)
-watch(
-  () => uiStore.selectedVideo,
-  video => {
-    if (!video) {
-      return;
-    }
+watch(dialog, open => {
+  if (!open) {
     uiStore.setTranscriptPanel(false);
-    resetResume();
-  },
-);
+  }
+});
 </script>
 
 <style>
