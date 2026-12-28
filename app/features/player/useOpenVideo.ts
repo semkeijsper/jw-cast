@@ -22,6 +22,13 @@ export function useOpenVideo(home: () => string, isMissing: () => boolean) {
     }
   }
 
+  // An open menu can cancel the way back
+  onScopeDispose(router.afterEach((_to, _from, failure) => {
+    if (failure) {
+      closing = false;
+    }
+  }));
+
   // Vuetify gives the focus back only to a button of the dialog itself
   let opener: HTMLElement | null = null;
   watch(open, isOpen => {

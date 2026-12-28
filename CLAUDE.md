@@ -186,7 +186,7 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 - **Everything works with the arrow keys, OK and Back.** `moveFocus` gives the focus to what a key points at, within the dialog on top. What can have the focus is a link, button, field or slider. Something always has it.
 - **Samsung's browser gives a page no keys**: they move a pointer. `useSamsungRemote` hides that pointer and turns its moves and clicks back into keys. It is made from reports of others and untested on a real TV.
 - **Back** closes a menu because a menu is a `v-dialog`. A browser may also only end the full screen, which then closes the menu or the video.
-- **`TvPlayer` plays without Plyr**, with a `<video>` and lines of its own. Subtitles can be switched off apart from the normal mode, in the cookie `jw_tvSubtitles`.
+- **`TvPlayer` plays without Plyr**, with a `<video>` and lines of its own. Subtitles can be switched off apart from the normal mode, in the cookie `jw_tvSubtitlesOff`.
 - `<html class="tv">` makes all text grow along with the screen. Use `rem`, `vw` and `vh`.
 
 ## Chromecast

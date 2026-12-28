@@ -4,7 +4,7 @@ import { pointerKeys } from '~/common/samsungRemote';
 /** Each move is [x, y, milliseconds]; gives the keys that come out */
 function keysOf(moves: [number, number, number][]) {
   const read = pointerKeys();
-  return moves.map(([x, y, time]) => read(x, y, time)).filter(Boolean);
+  return moves.map(([x, y, time]) => read(x, y, time)).filter(press => !!press).map(({ key, repeat }) => (repeat ? `${key} held` : key));
 }
 
 it.each([
@@ -26,7 +26,7 @@ it('takes the next press separately', () => {
 
 it('repeats while a key is held', () => {
   const moves = Array.from({ length: 60 }, (_, i): [number, number, number] => [i * 10, 0, 1000 + i * 16]);
-  expect(keysOf(moves)).toEqual(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
+  expect(keysOf(moves)).toEqual(['ArrowRight', 'ArrowRight held', 'ArrowRight held', 'ArrowRight held']);
 });
 
 it('ignores a move on the spot, which scrolling gives too', () => {

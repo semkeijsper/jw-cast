@@ -1,4 +1,5 @@
 import type { Language } from '~/common/types';
+import { mdiSubtitles, mdiVolumeHigh } from '@mdi/js';
 import { languageLabel } from '~/common/languageLabel';
 
 export interface TvMenuOption {
@@ -14,6 +15,8 @@ export interface TvMenuItem {
   value?: string;
   /** Without these, the item does something at once */
   options?: TvMenuOption[];
+  /** For another page: the menu closes first, or Back would come past it again */
+  leaves?: boolean;
   onSelect: (value: string) => void;
 }
 
@@ -34,4 +37,37 @@ export function nextInitial(titles: string[], from: number, direction: number): 
     }
   }
   return index;
+}
+
+const OFF = 'off';
+
+/** The menu items for the subtitles and the audio. `audio` and `subtitles` are the locales in use */
+export function languageItems(languages: Language[], audio = '', subtitles = ''): [TvMenuItem, TvMenuItem] {
+  const store = useLanguageStore();
+  const options = languageOptions(languages, [audio, subtitles, store.siteLanguage, 'en', 'nl']);
+  return [
+    {
+      key: 'subtitles',
+      icon: mdiSubtitles,
+      title: store.t('lblSubtitles'),
+      value: store.tvSubtitlesOff ? OFF : subtitles,
+      options: [{ value: OFF, title: store.t('lblOff') }, ...options],
+      onSelect: value => {
+        store.tvSubtitlesOff = value === OFF;
+        if (!store.tvSubtitlesOff) {
+          store.subtitleLanguage = value;
+        }
+      },
+    },
+    {
+      key: 'audio',
+      icon: mdiVolumeHigh,
+      title: store.t('btnSearchFilterAudio'),
+      value: audio,
+      options,
+      onSelect: value => {
+        store.videoLanguage = value;
+      },
+    },
+  ];
 }

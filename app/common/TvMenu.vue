@@ -1,8 +1,9 @@
 <template>
-  <!-- A dialog, so that Back on the remote closes the menu and not the page -->
+  <!-- Vuetify cancels a Back from the options, which goes to the list of items instead -->
   <v-dialog
     :aria-label="title"
     class="tv-menu"
+    :close-on-back="cameFromList"
     :model-value="open !== undefined"
     transition="fade-transition"
     @after-enter="focusChosen"
@@ -24,7 +25,7 @@
           class="tv-menu__option"
           role="option"
           type="button"
-          @click="onSelect(option.value)"
+          @click="select(item, option.value)"
         >
           <span class="tv-menu__check"><v-icon v-if="option.value === item.value" :icon="mdiCheck" /></span>
           {{ option.title }}
@@ -38,7 +39,7 @@
           :aria-selected="entry.key === last"
           class="tv-menu__option"
           type="button"
-          @click="entry.options ? openItem(entry.key) : entry.onSelect('')"
+          @click="entry.options ? openItem(entry.key) : select(entry, '')"
         >
           <v-icon :icon="entry.icon" />
 
@@ -58,21 +59,33 @@
 import type { TvMenuItem } from '~/common/tvMenu';
 import { mdiCheck, mdiMenuLeft, mdiMenuRight } from '@mdi/js';
 
-const props = defineProps<{ items: TvMenuItem[] }>();
+const props = defineProps<{
+  items: TvMenuItem[];
+  /** For the history of the browser */
+  name: string;
+}>();
 
 /** The key of the item whose options are shown, '' for the list of items, undefined when closed */
 const open = defineModel<string>();
 
 const languageStore = useLanguageStore();
+const router = useRouter();
 
 const item = computed(() => props.items.find(({ key }) => key === open.value));
 const title = computed(() => item.value?.title ?? languageStore.t('lblSettings'));
 const hasLetters = computed(() => (item.value?.options?.length ?? 0) > 30);
 
+const dialog = useBackDialog(props.name);
+watch(dialog, isOpen => {
+  open.value = isOpen ? open.value ?? '' : undefined;
+});
+
 // The item that the list of items goes back to
 const last = ref<string>();
 let opener: HTMLElement | null = null;
+const cameFromList = computed(() => !!item.value && !!last.value);
 watch(open, (now, before) => {
+  dialog.value = now !== undefined;
   if (before === undefined) {
     opener = document.activeElement as HTMLElement | null;
   }
@@ -88,11 +101,17 @@ function openItem(key: string) {
   open.value = key;
 }
 function goBack() {
-  open.value = item.value && last.value ? '' : undefined;
+  open.value = cameFromList.value ? '' : undefined;
 }
-function onSelect(value: string) {
-  item.value!.onSelect(value);
-  goBack();
+function select({ leaves, onSelect }: TvMenuItem, value: string) {
+  if (leaves) {
+    open.value = undefined;
+    afterNavigation(router, () => onSelect(value));
+  }
+  else {
+    onSelect(value);
+    goBack();
+  }
 }
 
 const panel = useTemplateRef('panel');

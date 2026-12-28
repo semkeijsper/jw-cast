@@ -51,9 +51,12 @@ export const useLanguageStore = defineStore('language', () => {
   const cookie = { maxAge: 365 * 24 * 60 * 60, refresh: true };
   const videoLanguage = useCookie<string | undefined>('jw_videoLanguage', cookie);
   const subtitleLanguage = useCookie<string | undefined>('jw_subtitleLanguage', cookie);
+  // TV mode has a switch of its own, because Plyr keeps the one of the normal mode
+  const tvSubtitlesOff = useCookie<boolean | undefined>('jw_tvSubtitlesOff', cookie);
   // Safari drops a cookie a week after it was written, so each visit writes them again
   triggerRef(videoLanguage);
   triggerRef(subtitleLanguage);
+  triggerRef(tvSubtitlesOff);
   const preferredAudio = computed(() => videoLanguage.value ?? 'en');
   const preferredSubtitles = computed(() => subtitleLanguage.value ?? siteLanguage.value);
 
@@ -80,6 +83,7 @@ export const useLanguageStore = defineStore('language', () => {
     subtitleLanguage,
     preferredAudio,
     preferredSubtitles,
+    tvSubtitlesOff,
     findLanguage,
     t,
   };

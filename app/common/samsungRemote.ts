@@ -5,12 +5,14 @@
 export function pointerKeys() {
   let from = { x: 0, y: 0 };
   let last: { x: number; y: number; time: number } | undefined;
+  let pressed = 0;
   let lastKey = -Infinity;
 
-  return (x: number, y: number, time: number): string | undefined => {
+  return (x: number, y: number, time: number): { key: string; repeat: boolean } | undefined => {
     const isNewPress = !last || time - last.time > 120;
     if (isNewPress) {
       from = last ?? { x, y };
+      pressed = time;
     }
     last = { x, y, time };
     const dx = x - from.x;
@@ -21,18 +23,19 @@ export function pointerKeys() {
     if (!isNewPress && time - lastKey < 300) {
       return undefined;
     }
+    const repeat = !isNewPress && lastKey >= pressed;
     from = { x, y };
     lastKey = time;
-    if (Math.abs(dx) > Math.abs(dy)) {
-      return dx > 0 ? 'ArrowRight' : 'ArrowLeft';
-    }
-    return dy > 0 ? 'ArrowDown' : 'ArrowUp';
+    const key = Math.abs(dx) > Math.abs(dy)
+      ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft')
+      : (dy > 0 ? 'ArrowDown' : 'ArrowUp');
+    return { key, repeat };
   };
 }
 
-function press(key: string) {
+function press(key: string, repeat = false) {
   const element = document.activeElement as HTMLElement;
-  const isUnused = element.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
+  const isUnused = element.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, repeat, bubbles: true, cancelable: true }));
   if (isUnused && key === 'Enter') {
     element.click();
   }
@@ -41,16 +44,21 @@ function press(key: string) {
 /**
  * Samsung's browser moves a pointer with the arrow keys and clicks with OK, and
  * a page gets no keys and cannot change that. So the pointer is hidden, and its
- * moves and clicks become the keys that they were.
+ * moves and clicks become the keys that they were, except while `isOff`.
  */
-export function useSamsungRemote() {
+export function useSamsungRemote(isOff: () => boolean) {
   const read = pointerKeys();
-  const listeners: Record<string, (event: MouseEvent) => void> = {
+  const actions: Record<string, (event: MouseEvent) => void> = {
     mousemove: event => {
+      // A pointer at the edge of the screen has no room for another press, so
+      // there it shows that it has to come back
+      const { clientX: x, clientY: y } = event;
+      const isAtEdge = x < 3 || y < 3 || x > innerWidth - 4 || y > innerHeight - 4;
+      document.documentElement.classList.toggle('tv--edge', isAtEdge);
       event.stopPropagation();
-      const key = read(event.screenX, event.screenY, event.timeStamp);
-      if (key) {
-        press(key);
+      const pressed = read(event.screenX, event.screenY, event.timeStamp);
+      if (pressed) {
+        press(pressed.key, pressed.repeat);
       }
     },
     // It would take the focus to where the pointer happens to be
@@ -67,9 +75,15 @@ export function useSamsungRemote() {
     },
   };
 
+  const listeners = Object.entries(actions).map(([type, action]) => [type, (event: Event) => {
+    if (!isOff()) {
+      action(event as MouseEvent);
+    }
+  }] as const);
+
   function each(method: 'addEventListener' | 'removeEventListener') {
-    for (const [type, listener] of Object.entries(listeners)) {
-      window[method](type, listener as EventListener, { capture: true });
+    for (const [type, listener] of listeners) {
+      window[method](type, listener, { capture: true });
     }
   }
   onMounted(() => each('addEventListener'));

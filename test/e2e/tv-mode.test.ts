@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { browserSetup, resolveLanguages, resolveNames, SITE_LOCALE } from './helpers';
+import { browserSetup, resolveLanguages, resolveNames, SITE_LOCALE, VIDEO_LANK } from './helpers';
 
 const SAMSUNG = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) 94.0.4606.31/7.0 TV Safari/537.36';
 const LG = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 WebAppManager';
@@ -129,6 +129,29 @@ describe('TV mode', async() => {
     await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
     await page.locator('.v-app-bar').waitFor();
     expect(path()).toBe(`/${SITE_LOCALE}`);
+  });
+
+  it('starts at the address of a video, and closes to the catalog with something focused', async() => {
+    page = await createPage(`/tv/${SITE_LOCALE}/${VIDEO_LANK}`);
+    await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
+    await press('Enter');
+    const before = await player();
+    expect(before.plays).toBe(false);
+
+    // A paused video stays paused in another language
+    await press('ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'Enter');
+    await menu().waitFor();
+    await page.getByRole('option', { name: labels.de, exact: true }).focus();
+    await press('Enter');
+    await page.waitForFunction(src => {
+      const video = document.querySelector('video')!;
+      return video.src !== src && video.readyState > 1;
+    }, before.src);
+    expect((await player()).plays).toBe(false);
+
+    await press('Escape');
+    await page.waitForFunction(() => document.activeElement?.matches('.video-card'));
+    expect(path()).toBe(`/tv/${SITE_LOCALE}`);
   });
 
   it('works with a pointer that the arrow keys move, as on a Samsung', async() => {

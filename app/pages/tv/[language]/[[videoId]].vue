@@ -12,7 +12,7 @@
     </div>
 
     <TvHome :categories="categories" />
-    <TvPlayer />
+    <TvPlayer @closed="focusFirst" />
   </div>
 </template>
 
@@ -22,12 +22,14 @@ definePageMeta({ key: 'tv' });
 
 const languageStore = useLanguageStore();
 const route = useRoute();
-const router = useRouter();
 const { categories, isEmpty, failed, retry } = useCatalog();
+
+const topDialog = () => [...document.querySelectorAll('.v-dialog.v-overlay--active')].at(-1);
 
 const isSamsung = /tizen/i.test(navigator.userAgent);
 if (isSamsung) {
-  useSamsungRemote();
+  // The keyboard on the screen may need a real click on the field
+  useSamsungRemote(() => !!topDialog()?.matches('.search'));
 }
 useHead({ htmlAttrs: { class: isSamsung ? 'tv tv--samsung' : 'tv' } });
 
@@ -43,30 +45,15 @@ onMounted(focusFirst);
 // Before Vuetify, which opens a list when an arrow key passes it. The player
 // has keys of its own
 function onKeydown(event: KeyboardEvent) {
-  const dialog = [...document.querySelectorAll('.v-dialog.v-overlay--active')].at(-1);
+  const dialog = topDialog();
   const scope = dialog ?? document.querySelector('.tv-page')!;
   if (!dialog?.matches('.tv-player') && moveFocus(event, scope)) {
     event.preventDefault();
     event.stopPropagation();
   }
 }
-
-// Back closes a menu, but it would leave the site when there is no page of ours
-// below this one. Not before a press, because a browser skips such a page
-function addPageBelow() {
-  if (!history.state.back && !route.params.videoId) {
-    router.push({ path: route.path, force: true });
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onKeydown, { capture: true });
-  window.addEventListener('click', addPageBelow, { capture: true, once: true });
-});
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown, { capture: true });
-  window.removeEventListener('click', addPageBelow, { capture: true });
-});
+onMounted(() => window.addEventListener('keydown', onKeydown, { capture: true }));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture: true }));
 </script>
 
 <style>
@@ -75,9 +62,13 @@ onBeforeUnmount(() => {
   overflow: hidden;
   font-size: max(10px, 1.15vw);
 }
-.tv--samsung,
-.tv--samsung * {
+.tv--samsung:not(.tv--edge),
+.tv--samsung:not(.tv--edge) * {
   cursor: none !important;
+}
+.tv--samsung .search,
+.tv--samsung .search * {
+  cursor: auto !important;
 }
 .tv ::-webkit-scrollbar {
   display: none;

@@ -6,7 +6,7 @@
     fullscreen
     :model-value="open"
     transition="fade-transition"
-    @after-leave="focusOpener"
+    @after-leave="onClosed"
     @update:model-value="close"
   >
     <div
@@ -21,10 +21,10 @@
       <video
         v-if="open && file && !broken"
         ref="media"
-        autoplay
         crossorigin="anonymous"
         playsinline
         :poster="video?.images.wss?.lg"
+        preload="auto"
         :src="file.progressiveDownloadURL"
         @canplay="waiting = false"
         @ended="onEnded"
@@ -39,7 +39,7 @@
         @waiting="waiting = true"
       >
         <track
-          v-if="subtitleUrl && subtitlesOn"
+          v-if="subtitleUrl && !languageStore.tvSubtitlesOff"
           :key="subtitleUrl"
           ref="track"
           kind="subtitles"
@@ -54,7 +54,7 @@
         <v-progress-circular indeterminate size="72" />
       </div>
 
-      <div v-if="lines && subtitlesOn" class="tv-subtitles"><span>{{ lines }}</span></div>
+      <div v-if="lines && !languageStore.tvSubtitlesOff" class="tv-subtitles"><span>{{ lines }}</span></div>
 
       <div class="tv-controls">
         <h1 class="tv-controls__title">{{ video?.title }}</h1>
@@ -98,15 +98,22 @@
     </div>
   </v-dialog>
 
-  <TvMenu v-model="menu" :items="menuItems" />
+  <TvMenu v-model="menu" :items="menuItems" name="player" />
   <v-snackbar v-model="notFound" location="top">{{ languageStore.t('MsgNoContent') }}</v-snackbar>
+
+  <v-snackbar :model-value="open && !languageStore.tvSubtitlesOff && subtitlesFailed">
+    {{ languageStore.t('lblSubtitles') }}: {{ languageStore.t('loadFailed') }}
+  </v-snackbar>
 </template>
 
 <script setup lang="ts">
 import type { TvMenuItem } from '~/common/tvMenu';
-import { mdiCog, mdiPause, mdiPlay, mdiQualityHigh, mdiSpeedometer, mdiSubtitles, mdiVolumeHigh } from '@mdi/js';
+import { mdiCog, mdiPause, mdiPlay, mdiQualityHigh, mdiSpeedometer } from '@mdi/js';
+
+const emit = defineEmits<{ closed: [] }>();
 
 const languageStore = useLanguageStore();
+const router = useRouter();
 const playback = usePlaybackStore();
 const {
   lank,
@@ -119,11 +126,19 @@ const {
   videoMedia,
   subtitleLanguage,
   subtitleUrl,
+  subtitlesFailed,
+  retrySubtitles,
 } = useMediaItems();
 const { open, close, focusOpener, notFound } = useOpenVideo(
   () => `/tv/${languageStore.siteLanguage}`,
   () => isMissing.value,
 );
+
+function onClosed() {
+  focusOpener();
+  // Vuetify still has to take the dialog away, with the focus in it
+  setTimeout(() => emit('closed'));
+}
 
 const media = useTemplateRef('media');
 const screen = useTemplateRef('screen');
@@ -134,6 +149,8 @@ const quality = ref<string>();
 const files = computed(() => (videoMedia.value ? downloadableFiles(videoMedia.value) : []));
 const file = computed(() => files.value.find(({ label }) => label === quality.value) ?? files.value[0]);
 
+// Whether it should play, so that another file of a paused video stays paused
+let wanted = true;
 const playing = ref(false);
 const waiting = ref(false);
 const broken = ref(false);
@@ -155,6 +172,14 @@ function onLoaded() {
   media.value!.currentTime = playback.position;
   media.value!.playbackRate = Number(speed.value);
   duration.value = media.value!.duration;
+  if (wanted) {
+    play();
+  }
+}
+function play() {
+  wanted = true;
+  // A browser can refuse, and then the button still says play
+  media.value!.play().catch(() => {});
 }
 function onTimeUpdate() {
   // A video reports 0 while it loads
@@ -172,17 +197,19 @@ function onPause() {
 }
 function onEnded() {
   playback.position = 0;
-  close();
+  if (menu.value === undefined) {
+    close();
+  }
 }
 function togglePlay() {
   if (failed.value || broken.value) {
     onRetry();
   }
   else if (media.value?.paused) {
-    // A browser can refuse, and then the button still says play
-    media.value.play().catch(() => {});
+    play();
   }
   else {
+    wanted = false;
     media.value?.pause();
   }
 }
@@ -214,7 +241,6 @@ function onClickBar({ clientX }: MouseEvent) {
 }
 
 // Written here and not by the browser, which would put them behind the controls
-const subtitlesOn = useCookie('jw_tvSubtitles', { default: () => true, maxAge: 365 * 24 * 60 * 60 });
 const track = useTemplateRef('track');
 const lines = ref('');
 watch(track, element => {
@@ -231,36 +257,16 @@ function showLines(event: Event) {
 
 const speed = ref('1');
 const speeds = ['0.75', '1', '1.25', '1.5', '2'];
-const OFF = 'off';
-const languages = computed(() => languageOptions(
-  availableLanguages.value,
-  [audioLanguage.value?.locale ?? '', subtitleLanguage.value?.locale ?? '', languageStore.siteLanguage, 'en', 'nl'],
-));
 const menu = ref<string>();
+function onSelectLanguage(item: TvMenuItem, value: string) {
+  item.onSelect(value);
+  if (subtitlesFailed.value) {
+    retrySubtitles();
+  }
+}
 const menuItems = computed<TvMenuItem[]>(() => [
-  {
-    key: 'subtitles',
-    icon: mdiSubtitles,
-    title: languageStore.t('lblSubtitles'),
-    value: subtitlesOn.value ? subtitleLanguage.value?.locale : OFF,
-    options: [{ value: OFF, title: languageStore.t('lblOff') }, ...languages.value],
-    onSelect: value => {
-      subtitlesOn.value = value !== OFF;
-      if (subtitlesOn.value) {
-        languageStore.subtitleLanguage = value;
-      }
-    },
-  },
-  {
-    key: 'audio',
-    icon: mdiVolumeHigh,
-    title: languageStore.t('btnSearchFilterAudio'),
-    value: audioLanguage.value?.locale,
-    options: languages.value,
-    onSelect: value => {
-      languageStore.videoLanguage = value;
-    },
-  },
+  ...languageItems(availableLanguages.value, audioLanguage.value?.locale, subtitleLanguage.value?.locale)
+    .map(item => ({ ...item, onSelect: (value: string) => onSelectLanguage(item, value) })),
   {
     key: 'quality',
     icon: mdiQualityHigh,
@@ -302,7 +308,16 @@ function wake() {
     }
   }, 4000);
 }
-watch(menu, wake);
+let menuClosed = 0;
+watch(menu, now => {
+  wake();
+  if (now === undefined) {
+    menuClosed = Date.now();
+    if (media.value?.ended) {
+      afterNavigation(router, close);
+    }
+  }
+});
 
 function onClick(event: MouseEvent) {
   fillScreen();
@@ -316,6 +331,10 @@ function onKeydown(event: KeyboardEvent) {
   const wasShown = shown.value;
   fillScreen();
   wake();
+  if (event.repeat && (key === 'Enter' || key === ' ')) {
+    event.preventDefault();
+    return;
+  }
   if (isBackKey(event)) {
     close();
   }
@@ -367,6 +386,7 @@ function leaveScreen() {
 }
 watch(open, isOpen => {
   menu.value = undefined;
+  wanted = true;
   if (isOpen) {
     wake();
     fillScreen();
@@ -376,15 +396,19 @@ watch(open, isOpen => {
     leaveScreen();
   }
 }, { immediate: true });
-// Back on a remote may only end the full screen, and may also go back in the
-// history. That comes first, so there is something left to do only without it
+// Back on a remote may only end the full screen, or also go back in the history,
+// which does what is needed by itself
 function onFullscreenChange() {
   if (!document.fullscreenElement && open.value) {
+    const hadMenu = () => menu.value !== undefined || Date.now() - menuClosed < 600;
+    const hadMenuBefore = hadMenu();
     setTimeout(() => {
-      if (menu.value === undefined) {
+      if (hadMenuBefore || hadMenu()) {
+        menu.value = undefined;
+      }
+      else {
         close();
       }
-      menu.value = undefined;
     }, 300);
   }
 }
