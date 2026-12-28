@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import { expect, it } from 'vitest';
 
 // The other features each feature may use. Everything may use `common`, `common`
-// uses no feature, and the page, app.vue and the plugins may use them all.
+// uses no feature, and the page and app.vue may use them all.
 const allowed: Record<string, string[]> = {
   browse: [],
   search: [],
