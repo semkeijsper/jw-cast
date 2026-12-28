@@ -86,6 +86,51 @@ describe('the address', async() => {
     expect(await field.inputValue()).toBe('spaan');
   });
 
+  it('closes the search on Back on the first page, and what is open over it before that', async() => {
+    page = await createPage(`/${SITE_LOCALE}`);
+    const search = page.locator('.v-dialog.search');
+    const field = search.getByRole('textbox');
+    const button = page.getByRole('button', { name: names.lnkSearch, exact: true });
+    await button.click();
+    await field.fill('gilead');
+    await search.locator('.video-card').first().click();
+    await page.waitForSelector('.dialog-title');
+
+    await page.goBack();
+    await page.waitForSelector('.dialog-title', { state: 'detached' });
+    await search.locator('.v-select').click();
+    const sorts = page.getByRole('option');
+    await sorts.first().waitFor();
+
+    await page.goBack();
+    await sorts.first().waitFor({ state: 'detached' });
+    expect(await field.inputValue()).toBe('gilead');
+
+    await page.goBack();
+    await closed();
+    expect(path()).toBe(`/${SITE_LOCALE}`);
+
+    // The close button leaves no step behind that Back has to undo
+    const steps = () => page.evaluate(() => (history.state as { position: number }).position);
+    const before = await steps();
+    await button.click();
+    await field.waitFor();
+    await search.getByRole('button', { name: names.btnClose, exact: true }).last().click();
+    await closed();
+    await page.waitForTimeout(300);
+    expect(await steps()).toBe(before);
+
+    // Escape comes before the browser took the step
+    await button.evaluate(async(button: HTMLElement) => {
+      button.click();
+      await new Promise(resolve => setTimeout(resolve, 5));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    await page.waitForTimeout(500);
+    expect(await dialog().count()).toBe(0);
+    expect(await steps()).toBe(before);
+  });
+
   it('closes a menu on Back, and not the video below it', async() => {
     page = await createPage(`/${SITE_LOCALE}`);
     await card().click();
@@ -180,6 +225,33 @@ describe('the address', async() => {
     await page.waitForURL(`**/${SITE_LOCALE}`);
     expect(await page.getByRole('combobox', { name: names.lnkLanguage, exact: true }).inputValue()).toBe('');
     expect(await page.locator('.v-main .v-autocomplete__selection-text').textContent()).toBe('Nederlands');
+  });
+
+  it('says so in a browser that cannot run it, and in no other', async() => {
+    const isShown = () => page.getByText('JW Cast does not work in this browser').isVisible();
+    page = await createPage(`/${SITE_LOCALE}`);
+    expect(await isShown()).toBe(false);
+    await page.close();
+
+    page = await createPage(undefined, { javaScriptEnabled: false });
+    await page.goto(url(`/${SITE_LOCALE}/${VIDEO_LANK}`));
+    expect(await isShown()).toBe(true);
+    await page.close();
+
+    page = await createPage();
+    await page.addInitScript(() => {
+      window.Function = new Proxy(Function, {
+        construct(target, [code]) {
+          if (code.includes('??=')) {
+            throw new SyntaxError('Unexpected token');
+          }
+          return new target(code);
+        },
+      });
+    });
+    await page.route('**/_nuxt/*.js', route => route.abort());
+    await page.goto(url(`/${SITE_LOCALE}`));
+    expect(await isShown()).toBe(true);
   });
 
   it('offers to try again when a video does not load', async() => {

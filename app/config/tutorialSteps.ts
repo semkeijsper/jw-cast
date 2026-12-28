@@ -1,4 +1,4 @@
-import { mdiCast, mdiClosedCaptionOutline, mdiPlayCircleOutline, mdiTextBoxSearchOutline, mdiTranslate } from '@mdi/js';
+import { mdiCast, mdiClosedCaptionOutline, mdiDownload, mdiHdmiPort, mdiPlayCircleOutline, mdiTextBoxSearchOutline, mdiTranslate } from '@mdi/js';
 
 /** The guide, by locale. Every other language shows the English one */
 export const tutorialSteps: Record<string, { icon: string; title: string; body: string }[]> = {
@@ -11,12 +11,12 @@ export const tutorialSteps: Record<string, { icon: string; title: string; body: 
     {
       icon: mdiPlayCircleOutline,
       title: 'Open een video',
-      body: 'Klik op een video die je wilt bekijken om de speler te openen. Via de downloadknop in de titelbalk kun je de video- en ondertitelbestanden downloaden.',
+      body: 'Klik op een video die je wilt bekijken om de speler te openen. Bij het tandwiel kies je de beeldkwaliteit.',
     },
     {
       icon: mdiClosedCaptionOutline,
       title: 'Audio en ondertiteling apart',
-      body: 'Onder de video kun je de audiotaal en de taal van de ondertiteling los van elkaar instellen. Zo kun je bijvoorbeeld de Broadcasting in het Engels bekijken met Nederlandse ondertiteling.',
+      body: 'Onder de video kun je de audiotaal en de taal van de ondertiteling los van elkaar instellen. Zo kun je bijvoorbeeld de Broadcasting in het Engels bekijken met Nederlandse ondertiteling. Met de CC-knop zet je de ondertiteling aan of uit. Niet elke video heeft ondertiteling in elke taal.',
     },
     {
       icon: mdiTextBoxSearchOutline,
@@ -26,7 +26,17 @@ export const tutorialSteps: Record<string, { icon: string; title: string; body: 
     {
       icon: mdiCast,
       title: 'Cast naar je tv',
-      body: 'Heb je een Chromecast? Met de castknop stuur je de video, inclusief ondertiteling, rechtstreeks naar je tv.',
+      body: 'Heb je een Chromecast? Met de castknop stuur je de video, inclusief ondertiteling, rechtstreeks naar je tv. Dat kan met Chrome op een computer of Android-telefoon, en met Edge op een computer.',
+    },
+    {
+      icon: mdiHdmiPort,
+      title: 'Kijk via een HDMI-kabel',
+      body: 'Sluit je laptop aan op de tv, speel de video af en zet hem op volledig scherm.',
+    },
+    {
+      icon: mdiDownload,
+      title: 'Kijk zonder internet',
+      body: 'Download de video en de ondertiteling met de downloadknop in de titelbalk. Open de video in het gratis programma VLC, kies daar Ondertitels en Ondertitelbestand toevoegen, en open het gedownloade bestand.',
     },
   ],
   en: [
@@ -38,12 +48,12 @@ export const tutorialSteps: Record<string, { icon: string; title: string; body: 
     {
       icon: mdiPlayCircleOutline,
       title: 'Open a video',
-      body: 'Click on a video you want to watch to open the player. The download button in the title bar lets you download the video and subtitle files.',
+      body: 'Click on a video you want to watch to open the player. The gear lets you choose the picture quality.',
     },
     {
       icon: mdiClosedCaptionOutline,
       title: 'Audio and subtitles separately',
-      body: 'Below the video you can set the audio language and the subtitle language independently. For example, watch the Broadcasting in English with subtitles in your own language.',
+      body: 'Below the video you can set the audio language and the subtitle language independently. For example, watch the Broadcasting in English with subtitles in your own language. The CC button turns the subtitles on and off. Not every video has subtitles in every language.',
     },
     {
       icon: mdiTextBoxSearchOutline,
@@ -53,7 +63,17 @@ export const tutorialSteps: Record<string, { icon: string; title: string; body: 
     {
       icon: mdiCast,
       title: 'Cast to your TV',
-      body: 'Got a Chromecast? The cast button sends the video, subtitles included, straight to your TV.',
+      body: 'Got a Chromecast? The cast button sends the video, subtitles included, straight to your TV. This works with Chrome on a computer or an Android phone, and with Edge on a computer.',
+    },
+    {
+      icon: mdiHdmiPort,
+      title: 'Watch with an HDMI cable',
+      body: 'Connect your laptop to the TV, play the video and make it full screen.',
+    },
+    {
+      icon: mdiDownload,
+      title: 'Watch without internet',
+      body: 'Download the video and the subtitles with the download button in the title bar. Open the video in the free program VLC, choose Subtitle and Add Subtitle File there, and open the file you downloaded.',
     },
   ],
 };

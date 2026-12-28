@@ -61,7 +61,7 @@ One plain question, never a code review:
 | Video player | Plyr, in a component that loads when a video opens |
 | Chromecast | Google Cast Web Sender SDK (Default Media Receiver) |
 | HTTP client | `$fetch` (Nuxt built-in, via ofetch) via typed wrappers in `common/api.ts` and `features/search/searchApi.ts` |
-| Analytics | Google Analytics 4 via `nuxt-gtag` module (measurement ID in `nuxt.config.ts`; SPA page views rely on GA4 Enhanced Measurement history tracking). Only in a build with `GOOGLE_ANALYTICS=true`, see Deployment |
+| Analytics | Google Analytics 4 via `nuxt-gtag` module (measurement ID in `nuxt.config.ts`). Only in a build with `GOOGLE_ANALYTICS=true`, see Deployment |
 | Package manager | pnpm (node >= 22) |
 | Linting | ESLint with `eslint-config-vuetify`, which also has the style rules (no Prettier) |
 | Testing | Vitest via `@nuxt/test-utils` — two projects: `unit` (plain Node) + `nuxt` (happy-dom Nuxt env) |
@@ -120,7 +120,7 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 - **The URL holds the site language and the open video.** No store or flag repeats them: `languageStore.siteLanguage` reads the route, and `VideoDialog` is open when the route has a `videoId`.
 - **Every fetch from jw.org is a `useAsyncData`** with its inputs in the key, so a late answer never replaces a newer one. Search is the exception. Two calls never share a key with different handlers: Nuxt runs the handler of whichever came first. Show a failure with `<LoadFailed @retry>`.
 - **The saved languages** are in the cookies `jw_videoLanguage` and `jw_subtitleLanguage`, which the live Vue 2 site writes too. **Do not rename them**: the choices of its visitors depend on them. They are empty until somebody chooses. Audio then starts in English and subtitles in the site language.
-- **A dialog holds its own open state** and brings its own button.
+- **A dialog brings its own button and its own open state**: `useBackDialog(name)`, which keeps it in the history of the browser, so that Back closes the dialog. Give it `:close-on-back="false"`. Only `VideoDialog` follows the address instead.
 - **`playback.cast`** (`features/cast/playback.ts`) is what the receiver plays. Only `useCast` writes it, and it is `null` when nothing is cast. It carries a `videoKey` (`languageAgnosticNaturalKey`) instead of a `Video`, because a receiver can only hand back a key (see Chromecast).
 - **`playback.position`** is where the selected video is in the local player. It outlives the player, so the next player starts there: that one value is the whole resume mechanism, for reopening, an audio-language switch and the return from a cast. Another video and the end of a video reset it.
 
@@ -227,6 +227,7 @@ The site is watched on TVs, and Samsung's Tizen browser is years behind desktop 
 - **`build/flatten-layers.ts`** rewrites the one stylesheet at the end of a build. Vuetify puts all its CSS inside `@layer`, and an engine below Chromium 99 drops such a block whole, so the layers become specificity. The same pass rewrites the other CSS that the minifier leaves too new. `pnpm dev` serves the layers as they are: check an old browser against `pnpm build` output.
 - **`build/head.js`** runs inline in the page before anything else. It adds the methods that Chromium 85 lacks and the app or a package calls; a missing one goes there.
 - **`patches/vuetify.patch`** is for a TV remote: Vuetify looks for the things in a menu with a CSS selector that Chromium 85 and 94 refuse, and lets decorative icons take the focus. After an update of Vuetify, see whether it is still needed.
+- **`app/spa-loading-template.html`** is what a browser below the floor or without JavaScript shows: one sentence in Dutch and English. Every other browser removes it before it is painted.
 - **`?compat`** in the address shows a box with the browser version and every error, also when the app does not start. It is for a TV, which has no console, so its text is untranslated.
 
 Old Chromium for Linux is `<number>/chrome-linux.zip` under `https://commondatastorage.googleapis.com/chromium-browser-snapshots/Linux_x64/`, with 782797 for 85 and 911494 for 94. Neither plays H.264, so the player stays without a picture.
@@ -245,6 +246,8 @@ Old Chromium for Linux is `<number>/chrome-linux.zip` under `https://commondatas
 GitHub has no page for the address of a video, so it answers with `404.html`. Nuxt makes that one, and it starts the app at the address that was asked for.
 
 **A build for the live site needs `GOOGLE_ANALYTICS=true`.** It shares its Google Analytics id with the live Vue 2 app, so every other build leaves the script out: staging, dev, tests and a plain `pnpm build`. Block `googletagmanager.com` and `google-analytics.com` in any browser script that opens the live site.
+
+**Google does not get to know which video somebody watches.** `page_location` in `nuxt.config.ts` hides the address of the first page. The rest takes three switches that are off in Google Analytics (Admin → Data streams → Enhanced measurement), because Google's script sends real addresses with those, whatever we set: "Page changes based on browser history events" (under Page views), "Outbound clicks" and "File downloads".
 
 ### Staging deploy steps
 

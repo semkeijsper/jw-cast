@@ -27,6 +27,8 @@ export default defineNuxtConfig({
   gtag: {
     enabled: process.env.GOOGLE_ANALYTICS === 'true',
     id: 'G-EBSJ0TYTPY',
+    // The real address would tell Google which video somebody watches
+    config: { page_location: `${siteUrl}/` },
   },
 
   components: [
