@@ -36,24 +36,24 @@
         </template>
       </v-toolbar>
 
+      <div
+        v-if="!link && firstPage?.sorts.length"
+        class="d-flex flex-wrap align-center justify-space-between ga-2 px-4 py-2"
+      >
+        <span class="text-body-medium text-medium-emphasis">{{ count }}</span>
+
+        <v-select
+          v-model="sort"
+          class="flex-grow-0"
+          item-title="label"
+          :item-value="sortKeyOf"
+          :items="firstPage.sorts"
+          :prepend-icon="mdiSort"
+          width="220"
+        />
+      </div>
+
       <template v-if="query">
-        <div
-          v-if="!link && firstPage?.sorts.length"
-          class="d-flex flex-wrap align-center justify-space-between ga-2 px-4 py-2"
-        >
-          <span class="text-body-medium text-medium-emphasis">{{ count }}</span>
-
-          <v-select
-            v-model="sort"
-            class="flex-grow-0"
-            item-title="label"
-            :item-value="sortKeyOf"
-            :items="firstPage.sorts"
-            :prepend-icon="mdiSort"
-            width="220"
-          />
-        </div>
-
         <v-divider />
 
         <!-- The key starts the list over, at the top -->
@@ -114,7 +114,7 @@ watch([query, sort], () => {
 });
 
 // Keeps the sort menu in place while the next search loads
-const firstPage = computed<SearchPage | undefined>(previous => pages.value[0] ?? previous);
+const firstPage = computed<SearchPage | undefined>(previous => pages.value[0] ?? (query.value ? previous : undefined));
 // jw.org lists whole categories between the videos, and can repeat a video on the next page
 const results = computed(() => {
   const videos = pages.value.flatMap(page => page.results).filter(r => r.subtype !== 'videoCategory');

@@ -121,6 +121,13 @@ describe('searching', () => {
     sortMenu().vm.$emit('update:modelValue', 'newest');
     await wait(() => expect(titles()).toEqual(['song newest 0']));
     expect(sortMenu().text()).toContain('Nieuwste');
+
+    type(null);
+    await wait(() => expect(sortMenu().exists()).toBe(false));
+    fetchSearch.mockClear().mockReturnValue(new Promise(() => {}));
+    type('other');
+    await wait(() => expect(fetchSearch).toHaveBeenCalled());
+    expect(sortMenu().exists()).toBe(false);
   });
 
   it('shows the messages of jw.org as text when nothing is found', async() => {
