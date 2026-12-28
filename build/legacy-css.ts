@@ -58,6 +58,8 @@ export function legacyCssHref(href: string, assetsPrefix: string) {
  */
 export async function flattenStylesheet(css: string) {
   const result = await postcss([
+    // Chromium 85 crashes on these rules once they are out of their layer
+    { postcssPlugin: 'drop-property-rules', AtRule: { property: rule => void rule.remove() } },
     cascadeLayers({ onRevertLayerKeyword: 'warn', onConditionalRulesChangingLayerOrder: 'warn' }),
   ]).process(VUETIFY_LAYER_ORDER + css, { from: undefined });
 

@@ -1,4 +1,4 @@
-import type { Video } from '~/types';
+import type { Video } from '~/common/types';
 
 /**
  * Minimal Video fixture. The store getters under test read only

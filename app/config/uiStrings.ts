@@ -1,4 +1,4 @@
-import type { Translations } from '~/types';
+import type { Translations } from '~/common/types';
 
 /**
  * Locally-owned UI strings, keyed by locale.

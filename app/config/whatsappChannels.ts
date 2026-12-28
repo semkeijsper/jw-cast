@@ -1,4 +1,4 @@
-import type { WhatsAppChannel } from '~/types';
+import type { WhatsAppChannel } from '~/common/types';
 
 export const whatsappChannels: Record<string, WhatsAppChannel> = {
   nl: {

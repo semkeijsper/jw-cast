@@ -1,4 +1,4 @@
-import type { TutorialStep } from '~/types';
+import type { TutorialStep } from '~/common/types';
 
 /**
  * On-site tutorial content shown in TutorialDialog, keyed by locale with an

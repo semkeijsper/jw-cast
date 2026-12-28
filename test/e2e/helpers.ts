@@ -1,8 +1,8 @@
 import type { Page } from 'playwright-core';
-import type { Language } from '~/types';
-import { languageLabel } from '~/utils/language';
+import type { Language } from '~/common/types';
+import { languageLabel } from '~/common/languageLabel';
 
-// Duplicated from utils/api.ts on purpose: that module is written against
+// Duplicated from common/api.ts on purpose: that module is written against
 // Nuxt's auto-imported $fetch and cannot be imported from plain Node.
 const MEDIATOR_URL = 'https://b.jw-cdn.org/apis/mediator/v1';
 

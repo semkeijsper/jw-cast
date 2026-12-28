@@ -1,9 +1,10 @@
-import type { Language, Video } from '~/types';
+import type * as api from '~/common/api';
+import type { Language, Video } from '~/common/types';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useMediaItems } from '~/composables/useMediaItems';
-import { useLanguageStore } from '~/stores/language';
-import { useUiStore } from '~/stores/ui';
+import { useLanguageStore } from '~/common/language';
+import { useUiStore } from '~/common/ui';
+import { useMediaItems } from '~/features/player/useMediaItems';
 import { makeVideo } from '../../fixtures';
 
 /**
@@ -13,8 +14,8 @@ import { makeVideo } from '../../fixtures';
  */
 
 const { fetchMediaItem } = vi.hoisted(() => ({ fetchMediaItem: vi.fn() }));
-vi.mock('~/utils/api', async importOriginal => ({
-  ...(await importOriginal<typeof import('~/utils/api')>()),
+vi.mock('~/common/api', async importOriginal => ({
+  ...(await importOriginal<typeof api>()),
   fetchMediaItem,
 }));
 
@@ -47,7 +48,7 @@ function openVideo(availableLanguages: string[], subtitleLocale: string) {
 
 beforeEach(() => {
   setActivePinia(createPinia());
-  fetchMediaItem.mockImplementation(async (code: string) =>
+  fetchMediaItem.mockImplementation(async(code: string) =>
     (code === 'O' ? undefined : mediaItem(code)),
   );
 });

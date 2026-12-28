@@ -1,6 +1,6 @@
-import type { Language } from '~/types';
+import type { Language } from '~/common/types';
 import { describe, expect, it } from 'vitest';
-import { languageLabel } from '~/utils/language';
+import { languageLabel } from '~/common/languageLabel';
 
 function lang(name: string, vernacular: string): Language {
   return { code: 'X', locale: 'xx', name, vernacular };

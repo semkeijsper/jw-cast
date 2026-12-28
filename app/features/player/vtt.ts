@@ -1,4 +1,4 @@
-import type { SubtitleCue } from '~/types';
+import type { SubtitleCue } from '~/common/types';
 
 const TIMING_REGEX
   = /(?:(\d+):)?(\d{1,2}):(\d{2})\.(\d{3})\s+-->\s+(?:(\d+):)?(\d{1,2}):(\d{2})\.(\d{3})/;

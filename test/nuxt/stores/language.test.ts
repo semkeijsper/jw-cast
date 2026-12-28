@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { useLanguageStore } from '~/common/language';
 import { uiStrings } from '~/config/uiStrings';
-import { useLanguageStore } from '~/stores/language';
 
 beforeEach(() => setActivePinia(createPinia()));
 

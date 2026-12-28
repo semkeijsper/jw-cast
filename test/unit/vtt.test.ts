@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVtt } from '~/utils/vtt';
+import { parseVtt } from '~/features/player/vtt';
 
 describe('parseVtt', () => {
   it('parses a single cue without an hours component', () => {

@@ -132,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import type { SearchResponse, SearchResult } from '~/types/search';
+import type { SearchResponse, SearchResult } from '~/features/search/types';
 import { FetchError } from 'ofetch';
 import { useDisplay } from 'vuetify';
 

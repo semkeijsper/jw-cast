@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVideoLink, sortKeyOf } from '~/utils/searchLink';
+import { parseVideoLink, sortKeyOf } from '~/features/search/searchLink';
 
 describe('parseVideoLink', () => {
   it('parses a finder link with wtlocale + lank', () => {

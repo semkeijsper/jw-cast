@@ -1,8 +1,8 @@
-import type { CastSession, CastWindow, MediaSession } from '~/types/cast';
+import type { CastSession, CastWindow, MediaSession } from '~/features/cast/types';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCast } from '~/composables/useCast';
-import { usePlaybackStore } from '~/stores/playback';
+import { usePlaybackStore } from '~/features/cast/playback';
+import { useCast } from '~/features/cast/useCast';
 import { makeVideo } from '../../fixtures';
 
 /**
@@ -30,26 +30,26 @@ const sdk = {
   media: null as MediaSession | null,
   onSessionState: (_event: { sessionState: string }) => {},
   onPlayerChange: () => {},
-  requestSession: vi.fn(async (): Promise<string | null> => null),
-  loadMedia: vi.fn(async (_request: unknown) => {}),
-  sendMessage: vi.fn(async (_namespace: string, _message: unknown) => {}),
+  requestSession: vi.fn(async(): Promise<string | null> => null),
+  loadMedia: vi.fn(async(_request: unknown) => {}),
+  sendMessage: vi.fn(async(_namespace: string, _message: unknown) => {}),
   setOptions: vi.fn(),
   requestSessionById: vi.fn(),
   endCurrentSession: vi.fn(),
   seek: vi.fn(),
   start(state = 'SESSION_STARTED') {
-    this.session = {
+    sdk.session = {
       getSessionId: () => 'session-1',
-      loadMedia: request => this.loadMedia(request),
-      getMediaSession: () => this.media,
-      sendMessage: (namespace, message) => this.sendMessage(namespace, message),
+      loadMedia: request => sdk.loadMedia(request),
+      getMediaSession: () => sdk.media,
+      sendMessage: (namespace, message) => sdk.sendMessage(namespace, message),
     };
-    this.onSessionState({ sessionState: state });
+    sdk.onSessionState({ sessionState: state });
   },
   end() {
-    this.session = null;
-    this.media = null;
-    this.onSessionState({ sessionState: 'SESSION_ENDED' });
+    sdk.session = null;
+    sdk.media = null;
+    sdk.onSessionState({ sessionState: 'SESSION_ENDED' });
   },
 };
 
@@ -126,11 +126,11 @@ beforeEach(() => {
   setActivePinia(createPinia());
   sdk.session = null;
   sdk.media = null;
-  sdk.requestSession.mockReset().mockImplementation(async () => {
+  sdk.requestSession.mockReset().mockImplementation(async() => {
     sdk.start();
     return null;
   });
-  sdk.loadMedia.mockReset().mockImplementation(async () => {
+  sdk.loadMedia.mockReset().mockImplementation(async() => {
     sdk.media = mediaOf('vid-A');
   });
   sdk.sendMessage.mockReset().mockResolvedValue(undefined);
@@ -159,7 +159,7 @@ describe('useCast — readiness', () => {
 });
 
 describe('useCast — casting', () => {
-  it('starts a session, loads the media and mirrors the receiver into the store', async () => {
+  it('starts a session, loads the media and mirrors the receiver into the store', async() => {
     const playback = usePlaybackStore();
     playback.position = 42;
 
@@ -174,7 +174,7 @@ describe('useCast — casting', () => {
     expect(sdk.seek).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves local playback alone while the device picker is open', async () => {
+  it('leaves local playback alone while the device picker is open', async() => {
     const playback = usePlaybackStore();
     let pick = () => {};
     sdk.requestSession.mockImplementation(() => new Promise(resolve => {
@@ -194,7 +194,7 @@ describe('useCast — casting', () => {
     expect(playback.cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
-  it('treats a dismissed picker as a non-event', async () => {
+  it('treats a dismissed picker as a non-event', async() => {
     const playback = usePlaybackStore();
     sdk.requestSession.mockRejectedValue('cancel');
 
@@ -203,9 +203,9 @@ describe('useCast — casting', () => {
     expect(playback.cast).toBeNull();
   });
 
-  it('surfaces a failed session start', async () => {
+  it('surfaces a failed session start', async() => {
     // The SDK raises the failed state before it rejects
-    sdk.requestSession.mockImplementation(async () => {
+    sdk.requestSession.mockImplementation(async() => {
       sdk.onSessionState({ sessionState: 'SESSION_START_FAILED' });
       throw 'session_error';
     });
@@ -214,7 +214,7 @@ describe('useCast — casting', () => {
     expect(useCast().castError.value).toBe('session_error');
   });
 
-  it('proceeds on the session event when requestSession never settles', async () => {
+  it('proceeds on the session event when requestSession never settles', async() => {
     sdk.requestSession.mockImplementation(() => new Promise(() => {}));
 
     const done = useCast().castMedia('https://example.org/a.mp4', A);
@@ -225,7 +225,7 @@ describe('useCast — casting', () => {
     expect(usePlaybackStore().cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
-  it('falls back to the video still on the receiver when a second load fails', async () => {
+  it('falls back to the video still on the receiver when a second load fails', async() => {
     const playback = usePlaybackStore();
     await useCast().castMedia('https://example.org/a.mp4', A);
     sdk.loadMedia.mockRejectedValue('load_failed');
@@ -235,7 +235,7 @@ describe('useCast — casting', () => {
     expect(playback.cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
-  it('goes idle when the session ends', async () => {
+  it('goes idle when the session ends', async() => {
     const playback = usePlaybackStore();
     await useCast().castMedia('https://example.org/a.mp4', A);
 
@@ -245,7 +245,7 @@ describe('useCast — casting', () => {
 });
 
 describe('useCast — stopping', () => {
-  it('abandons a load that is still in flight when the session ends', async () => {
+  it('abandons a load that is still in flight when the session ends', async() => {
     const playback = usePlaybackStore();
     sdk.loadMedia.mockImplementation(() => new Promise(() => {}));
 
@@ -277,7 +277,7 @@ describe('useCast — joining a running session', () => {
 });
 
 describe('useCast — rejoining an earlier cast', () => {
-  it('rejoins without a picker when the page comes back after the session dropped', async () => {
+  it('rejoins without a picker when the page comes back after the session dropped', async() => {
     await useCast().castMedia('https://example.org/a.mp4', A);
     sdk.requestSession.mockClear();
 
@@ -289,14 +289,14 @@ describe('useCast — rejoining an earlier cast', () => {
     expect(sdk.requestSession).not.toHaveBeenCalled();
   });
 
-  it('leaves a session that exists alone', async () => {
+  it('leaves a session that exists alone', async() => {
     await useCast().castMedia('https://example.org/a.mp4', A);
 
     document.dispatchEvent(new Event('visibilitychange'));
     expect(sdk.requestSessionById).not.toHaveBeenCalled();
   });
 
-  it('does not rejoin while the device picker is open', async () => {
+  it('does not rejoin while the device picker is open', async() => {
     await useCast().castMedia('https://example.org/a.mp4', A);
     sdk.end();
     sdk.requestSession.mockImplementation(() => new Promise(() => {}));
@@ -309,7 +309,7 @@ describe('useCast — rejoining an earlier cast', () => {
     await vi.waitFor(() => expect(useCast().isAwaitingDevice.value).toBe(false));
   });
 
-  it('stays connected when the video finishes, so the cast can be stopped', async () => {
+  it('stays connected when the video finishes, so the cast can be stopped', async() => {
     await useCast().castMedia('https://example.org/a.mp4', A);
 
     sdk.media = null;
@@ -323,7 +323,7 @@ describe('useCast — rejoining an earlier cast', () => {
 });
 
 describe('useCast — overlapping loads', () => {
-  it('does not report a load that a newer one replaced', async () => {
+  it('does not report a load that a newer one replaced', async() => {
     let failFirst = (_reason: string) => {};
     sdk.loadMedia.mockImplementationOnce(() => new Promise((_resolve, reject) => {
       failFirst = reject;

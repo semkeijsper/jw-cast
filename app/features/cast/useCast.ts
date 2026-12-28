@@ -1,11 +1,11 @@
-import type { Video } from '~/types';
+import type { Video } from '~/common/types';
 import type {
   CastContextInstance,
   CastSession,
   CastWindow,
   RemotePlayer,
   RemotePlayerController,
-} from '~/types/cast';
+} from '~/features/cast/types';
 
 /**
  * Google Cast Web Sender SDK wrapper, on the Default Media Receiver.

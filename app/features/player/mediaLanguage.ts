@@ -1,4 +1,4 @@
-import type { Language } from '~/types';
+import type { Language } from '~/common/types';
 
 /**
  * The preferred language, unless the video was never released in it — then the

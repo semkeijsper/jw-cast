@@ -1,6 +1,6 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { describe, expect, it } from 'vitest';
-import VideoCard from '~/components/browse/VideoCard.vue';
+import VideoCard from '~/common/VideoCard.vue';
 
 describe('VideoCard', () => {
   it('renders the title and emits click', async() => {

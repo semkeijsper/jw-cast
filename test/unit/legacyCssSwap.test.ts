@@ -53,7 +53,6 @@ function runScript(links: FakeLink[], { supportsLayers = false } = {}) {
     },
   };
 
-  // eslint-disable-next-line no-new-func
   new Function('window', 'document', legacyCssSwapScript(PREFIX))(window, document);
 
   return { rerun: () => notify?.() };
@@ -130,12 +129,14 @@ describe('legacyCssSwapScript', () => {
       { rel: 'stylesheet', href: '/jw-cast-staging/_nuxt/entry.css' },
       { rel: 'stylesheet', href: '/_nuxt/entry.css' },
     ];
-    // eslint-disable-next-line no-new-func
+
     new Function('window', 'document', legacyCssSwapScript('/jw-cast-staging/_nuxt/'))(
       {
         URL: globalThis.URL,
         location: { href: ORIGIN, origin: ORIGIN },
-        MutationObserver: class { observe() {} },
+        MutationObserver: class {
+          observe() {}
+        },
       },
       {
         documentElement: {},

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CastError, errorCodeOf } from '~/utils/castError';
+import { CastError, errorCodeOf } from '~/features/cast/castError';
 
 describe('errorCodeOf', () => {
   it('reads the code off a CastError', () => {

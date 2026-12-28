@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Language } from '~/types';
+import type { Language } from '~/common/types';
 
 defineProps<{
   items: Language[];

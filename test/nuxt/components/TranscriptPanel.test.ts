@@ -1,7 +1,7 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import TranscriptPanel from '~/components/player/TranscriptPanel.vue';
+import TranscriptPanel from '~/features/player/TranscriptPanel.vue';
 
 // The search-filter/highlight logic is unit-tested in test/unit/transcript.test.ts
 // (highlightSegments); these mounts cover the DOM wiring instead.

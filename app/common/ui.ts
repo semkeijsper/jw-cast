@@ -1,4 +1,4 @@
-import type { Video } from '~/types';
+import type { Video } from '~/common/types';
 
 export const useUiStore = defineStore('ui', () => {
   const searchDialog = ref(false);
