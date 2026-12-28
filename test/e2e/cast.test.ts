@@ -133,6 +133,25 @@ describe('casting', async() => {
     await expect.poll(async() => (await tv()).media!.currentTime).toBeGreaterThan(120);
   });
 
+  it('goes on after a touch that the phone took over', async() => {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x?: number, y?: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x && y ? [{ x, y }] : [] });
+    const track = (await bar().locator('.v-slider').first().boundingBox())!;
+    await touch('touchStart', track.x + track.width / 4, track.y + track.height / 2);
+    await touch('touchCancel');
+    await expect.poll(async() => (await tv()).media!.currentTime).toBeLessThan(60);
+
+    // A swipe over the page is not the rest of that drag
+    await touch('touchStart', track.x + track.width * 0.75, 300);
+    await touch('touchMove', track.x + track.width * 0.75, 200);
+    await touch('touchEnd');
+    const before = await valueOf('lblProgressBar');
+    expect(before).toBeLessThan(60);
+    await bar().getByRole('button', { name: '+10 s' }).click();
+    await expect.poll(async() => (await tv()).media!.currentTime).toBe(before + 10);
+  });
+
   it('mutes, and turns the sound on with the volume', async() => {
     await button('btnMute').click();
     await button('btnUnmute').waitFor();

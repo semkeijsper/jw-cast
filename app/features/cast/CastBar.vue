@@ -1,6 +1,12 @@
 <template>
   <v-slide-y-reverse-transition>
-    <v-card v-if="cast || isConnected" class="cast-bar px-4 py-2" :class="{ 'cast-bar-desktop': mdAndUp }" elevation="5">
+    <v-card
+      v-if="cast || isConnected"
+      class="cast-bar px-4 py-2"
+      :class="{ 'cast-bar-desktop': mdAndUp }"
+      elevation="5"
+      @touchcancel="onTouchCancel"
+    >
       <div class="d-flex align-center">
         <v-progress-circular
           v-if="cast?.loading"
@@ -149,6 +155,10 @@ function onDragEnd(seconds: number) {
   dragging.value = false;
   seek(seconds);
 }
+// When the phone takes a touch over, Vuetify sees no end and takes every later swipe for the drag
+function onTouchCancel(event: TouchEvent) {
+  event.target?.dispatchEvent(new TouchEvent('touchend', { changedTouches: [...event.changedTouches] }));
+}
 // The slider can go away during a drag, and then never reports the end of it
 watch(() => !cast.value || cast.value.loading, () => {
   clearTimeout(timer);
@@ -192,10 +202,5 @@ watch(() => !cast.value || cast.value.loading, () => {
 
 .volume-slider {
   width: 96px;
-}
-
-/* Vuetify never sees the end of a touch that the browser takes for scrolling, and then takes every later swipe for a drag */
-.cast-bar :deep(.v-slider__container) {
-  touch-action: none;
 }
 </style>
