@@ -95,7 +95,8 @@ export default defineNuxtConfig({
     },
   },
 
-  typescript: { typeCheck: true },
+  // Without `include`, only the tests in test/nuxt are checked
+  typescript: { typeCheck: true, tsConfig: { include: ['../test/**/*'] } },
 
   nitro: {
     prerender: {
