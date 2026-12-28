@@ -1,11 +1,12 @@
 <template>
-  <div class="transcript-panel d-flex flex-column">
-    <div class="panel-header d-flex align-center flex-grow-0 ga-1 pa-2">
+  <div class="transcript-panel d-flex flex-column" :class="{ 'transcript-panel--expanded': expanded && smAndDown }">
+    <div class="panel-header d-flex align-center ga-1 pa-2">
       <v-text-field
         v-model="query"
         clearable
         :placeholder="languageStore.t('lnkSearch')"
         :prepend-inner-icon="mdiMagnify"
+        :suffix="matcher ? `${shownCues.length} / ${cues.length}` : undefined"
         @keydown.esc="onEscape"
       />
 
@@ -13,275 +14,188 @@
         <v-icon :color="copied ? 'success' : undefined" :icon="copied ? mdiCheck : mdiContentCopy" />
       </v-btn>
 
-      <v-btn
-        v-if="expandable"
-        :aria-label="languageStore.t(state === 'expanded' ? 'btnDisableFullScreen' : 'btnEnableFullScreen')"
-        density="comfortable"
-        :icon="state === 'expanded' ? mdiArrowCollapseDown : mdiArrowExpandUp"
-        @click="onToggleExpand"
-      />
+      <template v-if="smAndDown">
+        <v-btn
+          :aria-label="languageStore.t(expanded ? 'btnDisableFullScreen' : 'btnEnableFullScreen')"
+          density="comfortable"
+          :icon="expanded ? mdiArrowCollapseDown : mdiArrowExpandUp"
+          @click="expanded = !expanded"
+        />
 
-      <v-btn
-        v-if="closable"
-        :aria-label="languageStore.t('btnClose')"
-        density="comfortable"
-        :icon="mdiClose"
-        @click="state = 'closed'"
-      />
+        <v-btn :aria-label="languageStore.t('btnClose')" density="comfortable" :icon="mdiClose" @click="emit('close')" />
+      </template>
     </div>
 
-    <div v-if="status === 'pending'" class="d-flex flex-grow-1 align-center justify-center pa-4">
-      <v-progress-circular color="primary" indeterminate />
-    </div>
-
-    <div v-else-if="error" class="pa-4">
-      <LoadFailed @retry="refresh()" />
+    <div v-if="shownCues.length === 0" class="d-flex flex-grow-1 align-center justify-center pa-4">
+      <v-progress-circular v-if="status === 'pending'" color="primary" indeterminate />
+      <LoadFailed v-else-if="error" @retry="refresh()" />
+      <span v-else class="text-medium-emphasis">{{ languageStore.t(cues.length > 0 ? 'noResults' : 'noTranscript') }}</span>
     </div>
 
     <div
-      v-else-if="cues.length === 0"
-      class="d-flex flex-grow-1 align-center justify-center pa-4 text-medium-emphasis"
+      v-else
+      ref="list"
+      class="cue-list flex-grow-1"
+      @focusin="following = false"
+      @touchmove="following = false"
+      @wheel="following = false"
     >
-      {{ languageStore.t('noTranscript') }}
+      <!-- Not a <button>, which would keep its text from being selected -->
+      <div
+        v-for="cue in shownCues"
+        :key="cue.start"
+        v-memo="[cue, matcher, cue === activeCue]"
+        class="cue d-flex"
+        :class="{ 'cue--active': cue === activeCue }"
+        role="button"
+        tabindex="0"
+        @click="onSelectCue(cue)"
+        @keydown.enter.space.prevent="onSelectCue(cue)"
+      >
+        <span class="cue-time">{{ formatTime(cue.start) }}</span>
+
+        <span>
+          <template v-for="(part, i) in matcher ? cue.text.split(matcher) : [cue.text]" :key="i">
+            <mark v-if="i % 2">{{ part }}</mark>
+            <template v-else>{{ part }}</template>
+          </template>
+        </span>
+      </div>
     </div>
 
-    <div v-else class="cue-area flex-grow-1">
-      <div
-        v-if="isFiltering"
-        class="match-count px-3 py-1 text-body-small text-medium-emphasis"
-      >
-        {{ filteredCues.length }} / {{ cues.length }}
-      </div>
-
-      <div
-        v-if="isFiltering && filteredCues.length === 0"
-        class="d-flex flex-grow-1 align-center justify-center pa-4 text-medium-emphasis"
-      >
-        {{ languageStore.t('noResults') }}
-      </div>
-
-      <div
-        v-else
-        ref="containerEl"
-        class="cue-list"
-        :class="{ 'cue-list--filtered': isFiltering }"
-        @scroll="updateActiveAbove"
-        @touchmove="onUserScroll"
-        @wheel="onUserScroll"
-      >
-        <div
-          v-for="cue in visibleCues"
-          :key="cue.start"
-          class="cue"
-          :class="{ 'cue-active': !isFiltering && cue === cues[activeIndex] }"
-          @click="onClickCue(cue)"
-        >
-          <span class="cue-time">{{ formatTime(cue.start) }}</span>
-
-          <span class="cue-text">
-            <template v-for="(segment, i) in highlightSegments(cue.text, normalizedQuery)" :key="i">
-              <mark v-if="segment.match" class="cue-match">{{ segment.text }}</mark>
-              <template v-else>{{ segment.text }}</template>
-            </template>
-          </span>
-        </div>
-      </div>
-
-      <v-fade-transition>
-        <v-btn
-          v-if="userScrolled && !isFiltering && activeIndex >= 0"
-          :aria-label="languageStore.t('lblNowPlaying')"
-          class="resume-btn"
-          color="primary"
-          :icon="activeAbove ? mdiArrowUp : mdiArrowDown"
-          size="small"
-          variant="elevated"
-          @click="onResume"
-        />
-      </v-fade-transition>
-    </div>
+    <v-fade-transition>
+      <v-btn
+        v-if="!following && !matcher && activeCue"
+        :aria-label="languageStore.t('lblNowPlaying')"
+        class="resume-btn"
+        color="primary"
+        :icon="mdiCrosshairsGps"
+        size="small"
+        variant="elevated"
+        @click="following = true"
+      />
+    </v-fade-transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { SubtitleCue } from '~/common/types';
-import type { TranscriptState } from '~/features/player/transcript';
-import { mdiArrowCollapseDown, mdiArrowDown, mdiArrowExpandUp, mdiArrowUp, mdiCheck, mdiClose, mdiContentCopy, mdiMagnify } from '@mdi/js';
+import type { Cue } from '~/features/player/vtt';
+import { mdiArrowCollapseDown, mdiArrowExpandUp, mdiCheck, mdiClose, mdiContentCopy, mdiCrosshairsGps, mdiMagnify } from '@mdi/js';
 
 const props = defineProps<{
   vttUrl: string | null;
   currentTime: number;
-  closable?: boolean;
-  expandable?: boolean;
 }>();
 
 const emit = defineEmits<{
   seek: [seconds: number];
+  close: [];
 }>();
 
-const state = defineModel<TranscriptState>();
-
+const { smAndDown } = useDisplay();
 const languageStore = useLanguageStore();
-
-const containerEl = ref<HTMLElement | null>(null);
-const userScrolled = ref(false);
-const activeAbove = ref(false);
-const query = ref<string | null>('');
 
 const { data: cues, status, error, refresh } = useAsyncData(
   () => `cues/${props.vttUrl}`,
   async() => (props.vttUrl ? parseVtt(await $fetch<string>(props.vttUrl, { responseType: 'text' })) : []),
-  { default: (): SubtitleCue[] => [] },
+  { default: (): Cue[] => [] },
 );
+const activeCue = computed(() => cues.value.findLast(cue => cue.start <= props.currentTime));
 
-const activeIndex = computed(() => activeCueIndex(cues.value, props.currentTime));
+const query = ref<string | null>('');
+// Its group makes split() keep the matches, at the odd indexes
+const matcher = computed(() => {
+  const text = query.value?.trim().replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+  return text ? new RegExp(`(${text})`, 'i') : null;
+});
+const shownCues = computed(() => cues.value.filter(cue => !matcher.value || matcher.value.test(cue.text)));
 
-const normalizedQuery = computed(() => query.value?.trim().toLowerCase() ?? '');
-const isFiltering = computed(() => normalizedQuery.value.length > 0);
+/** On a phone, over the whole dialog */
+const expanded = ref(false);
 
-const filteredCues = computed(() => {
-  if (!isFiltering.value) {
-    return cues.value;
+// The list keeps the cue that plays in the middle, until somebody scrolls it
+const following = ref(true);
+const list = useTemplateRef('list');
+watch([activeCue, following, matcher, expanded], () => {
+  const cue = list.value?.querySelector<HTMLElement>('.cue--active');
+  if (!cue || !following.value || matcher.value) {
+    return;
   }
-  return cues.value.filter(c => c.text.toLowerCase().includes(normalizedQuery.value));
+  const { clientHeight, scrollTop } = list.value!;
+  const top = cue.offsetTop - (clientHeight - cue.clientHeight) / 2;
+  list.value!.scrollTo({ top, behavior: Math.abs(top - scrollTop) < clientHeight ? 'smooth' : 'auto' });
+}, { flush: 'post' });
+
+watch(cues, () => {
+  following.value = true;
+  query.value = '';
 });
 
-const visibleCues = computed(() => (isFiltering.value ? filteredCues.value : cues.value));
-
-const plainText = computed(() =>
-  cues.value
-    .map(c => c.text)
-    .join('\n')
-    .replace(/(\.\.\.\n|\. \. \.\n|([^.])\n)/g, '$2 '),
-);
-
-function scrollToIndex(index: number, behavior: ScrollBehavior = 'smooth') {
-  const container = containerEl.value;
-  const row = container?.children[index] as HTMLElement | undefined;
-  if (!container || !row) {
-    return;
-  }
-  container.scrollTo({
-    top: row.offsetTop - container.clientHeight / 2 + row.clientHeight / 2,
-    behavior,
-  });
-}
-
-function scrollToActive(behavior: ScrollBehavior = 'smooth') {
-  scrollToIndex(activeIndex.value, behavior);
-}
-
-function onUserScroll() {
-  userScrolled.value = true;
-}
-
-function updateActiveAbove() {
-  const container = containerEl.value;
-  const row = container?.children[activeIndex.value] as HTMLElement | undefined;
-  if (!container || !row) {
-    return;
-  }
-  activeAbove.value = row.offsetTop + row.clientHeight < container.scrollTop;
-}
-
-function onResume() {
-  userScrolled.value = false;
-  scrollToActive();
-}
-
-function onToggleExpand() {
-  state.value = state.value === 'expanded' ? 'open' : 'expanded';
-  userScrolled.value = false;
-  nextTick(() => scrollToActive('instant'));
-}
-
-function onClickCue(cue: SubtitleCue) {
-  userScrolled.value = false;
+function onSelectCue(cue: Cue) {
+  following.value = true;
+  query.value = '';
   emit('seek', cue.start);
-  if (isFiltering.value) {
-    query.value = '';
-    const index = cues.value.indexOf(cue);
-    nextTick(() => scrollToIndex(index, 'instant'));
-  }
 }
 
 const copied = ref(false);
-
 async function onCopy() {
+  // Sentences run on over several cues
+  const text = cues.value.map(cue => cue.text).join('\n').replace(/(\.\.\.\n|\. \. \.\n|([^.])\n)/g, '$2 ');
   try {
-    await navigator.clipboard.writeText(plainText.value);
-    copied.value = true;
-    setTimeout(() => {
-      copied.value = false;
-    }, 2000);
+    await navigator.clipboard.writeText(text);
   }
   catch {
-    // Clipboard unavailable (permissions / insecure context) — nothing to show
+    // The browser does not allow it; without the check mark that shows
+    return;
   }
+  copied.value = true;
+  setTimeout(() => {
+    copied.value = false;
+  }, 2000);
 }
 
-// Consume Esc while a query is active so it clears the search instead of
-// closing the video dialog
+// Clears a search first; without one, Escape closes the dialog
 function onEscape(event: KeyboardEvent) {
   if (query.value) {
     query.value = '';
     event.stopPropagation();
   }
 }
-
-watch(activeIndex, () => {
-  if (!userScrolled.value && !isFiltering.value) {
-    scrollToActive();
-  }
-  else {
-    updateActiveAbove();
-  }
-});
-
-watch(cues, () => {
-  userScrolled.value = false;
-  query.value = '';
-  nextTick(() => scrollToActive('instant'));
-});
 </script>
 
 <style scoped>
 .transcript-panel {
-  min-height: 0;
+  position: relative;
+}
+.transcript-panel--expanded {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: var(--cast-bar, 0);
+  left: 0;
+  z-index: 1;
 }
 .panel-header {
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
-.cue-area {
-  display: flex;
-  flex-direction: column;
+.cue-list {
   position: relative;
   min-height: 0;
-}
-.match-count {
-  flex-shrink: 0;
-}
-.cue-list {
-  flex-grow: 1;
-  min-height: 0;
+  /* So that the last lines can go above the button */
+  padding-bottom: 60px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.cue-match {
-  background: rgba(var(--v-theme-primary), 0.3);
-  color: inherit;
-  border-radius: 2px;
-}
 .cue {
-  display: flex;
   gap: 10px;
   padding: 6px 12px;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 .cue:hover {
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
-.cue-active {
+.cue--active {
   background: rgba(var(--v-theme-primary), 0.18);
 }
 .cue-time {
@@ -292,13 +206,13 @@ watch(cues, () => {
   color: rgb(var(--v-theme-primary));
   user-select: none;
 }
-.cue-text {
-  font-size: 0.875rem;
+mark {
+  background: rgba(var(--v-theme-primary), 0.3);
+  color: inherit;
 }
 .resume-btn {
   position: absolute;
   bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: calc(50% - 20px);
 }
 </style>

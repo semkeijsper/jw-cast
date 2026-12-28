@@ -58,7 +58,7 @@ One plain question, never a code review:
 | UI Library | Vuetify 4 via `vuetify-nuxt-module` (sass variables in `app/assets/styles/settings.scss`) |
 | State | The URL, and two Pinia composition stores: `language` + `playback` |
 | Routing | Vue Router 4 via Nuxt pages/ |
-| Video player | Plyr (dynamic import, client-only) |
+| Video player | Plyr, in a component that loads when a video opens |
 | Chromecast | Google Cast Web Sender SDK (Default Media Receiver) |
 | HTTP client | `$fetch` (Nuxt built-in, via ofetch) via typed wrappers in `common/api.ts` and `features/search/searchApi.ts` |
 | Analytics | Google Analytics 4 via `nuxt-gtag` module (measurement ID in `nuxt.config.ts`; SPA page views rely on GA4 Enhanced Measurement history tracking). Only in a build with `GOOGLE_ANALYTICS=true`, see Deployment |
@@ -122,7 +122,7 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 - **The saved languages** are in the cookies `jw_videoLanguage` and `jw_subtitleLanguage`, which the live Vue 2 site writes too. **Do not rename them**: the choices of its visitors depend on them. They are empty until somebody chooses. Audio then starts in English and subtitles in the site language.
 - **A dialog holds its own open state** and brings its own button.
 - **`playback.cast`** (`features/cast/playback.ts`) is what the receiver plays. Only `useCast` writes it, and it is `null` when nothing is cast. It carries a `videoKey` (`languageAgnosticNaturalKey`) instead of a `Video`, because a receiver can only hand back a key (see Chromecast).
-- **`playback.position`** is where the selected video is in the local player. It outlives the player, so the next player starts there: that one value is the whole resume mechanism, for reopening, an audio-language switch and the return from a cast. Another video resets it.
+- **`playback.position`** is where the selected video is in the local player. It outlives the player, so the next player starts there: that one value is the whole resume mechanism, for reopening, an audio-language switch and the return from a cast. Another video and the end of a video reset it.
 
 ## UI Strings
 
@@ -175,12 +175,13 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 
 ## Video Player
 
-`features/player/VideoDialog.vue` is a thin orchestrator; the moving parts live in composables next to it:
+`features/player/VideoDialog.vue` has one 16:9 frame. It holds the player, or else the poster with what goes on instead: loading, a failure with a retry, or the TV.
 
-- `usePlyrPlayer(host, source)` — one rule: while there is a host element and a `source.media`, a Plyr instance plays it from `playback.position`; when either changes the instance is destroyed and, if both are still there, built again. `VideoDialog` passes `media` as `null` whenever nothing should play locally (dialog closed, media loading, video being cast), so the dialog has no player watchers of its own. The `<video>` is created by the composable inside a Vue-owned host `<div>`, because Plyr rewraps and replaces the element it is given. The one change that does **not** rebuild is a subtitle-language switch, which swaps the `<track>` on the live media (the e2e suite guards this). Also owns the injected transcript control, the fullscreen Escape capture and rotate-to-fullscreen. On `smAndDown` the controls array omits the `volume` slider (keeping mute) so the seek bar has room.
-- `useMediaItems()` — the video in the URL, fetched separately in the site language (title), the audio language (files) and the subtitle language. A language that the video lacks is replaced for that video only, and the saved choice stays.
-
-Mobile ergonomics: the dialog auto-enters fullscreen when the device rotates to landscape while a video is playing (and exits on rotation back to portrait); the transcript panel has a full-screen expand toggle (`transcript` is `'expanded'`) that hides the player row and the dialog toolbar so you can read along while casting.
+- **`VideoPlayer.vue`** plays one file set from `playback.position`. Its `key` is the guid of the media, so another audio language gives a new player.
+- **A subtitle switch never reloads the video.** Only the `src` of the `<track>` changes, which the browser suite guards. Plyr misses that change, so `selectSubtitles()` tells it; Plyr's public setter would switch captions on.
+- **Captions that were switched off stay off** in the next player, until the page is reloaded.
+- **Phone:** turning it on its side fills the screen, if there was a tap just before (browsers demand one), and turning it back ends that. The transcript comes under the video there, and expands over the whole dialog to read along while casting. `--cast-bar` in `VideoDialog` is the height that `CastBar` covers.
+- **`useMediaItems()`** fetches the video in the URL separately in the site language (title), the audio language (files) and the subtitle language. A language that the video lacks is replaced for that video only, and the saved choice stays.
 
 ## Chromecast
 
@@ -217,11 +218,11 @@ Failures set `castError` (rendered by `CastErrorSnackbar.vue`) and log to the co
 
 Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three projects so the fast pure-function specs don't pay the Nuxt-runtime cost:
 
-- **`unit`** (`test/unit/`) — plain Node environment, `~`/`@` aliased to `app/`. Pure functions only: `parseVtt`, `formatTime`, `downloadableFiles`, `languageLabel`, `parseVideoLink`/`sortKeyOf`, `activeCueIndex`/`highlightSegments`.
-- **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Specs of the language store and the composables, and component specs via `mountSuspended` (`VideoCard`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
+- **`unit`** (`test/unit/`) — plain Node environment, `~`/`@` aliased to `app/`. Pure functions only: `parseVtt`, `formatTime`, `downloadableFiles`, `languageLabel`, `parseVideoLink`/`sortKeyOf`.
+- **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Specs of the language store and the composables, and component specs via `mountSuspended` (`VideoCard`, `VideoDialog`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
 - **`e2e`** (`test/e2e/`) — see below.
 
-`unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into a `.ts` file of its own so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchText.ts` and `transcript.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom: emit `update:modelValue` on the component instead.
+`unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into a `.ts` file of its own so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchText.ts` and `vtt.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom: emit `update:modelValue` on the component instead.
 
 ### Browser suite (`pnpm test:e2e`)
 

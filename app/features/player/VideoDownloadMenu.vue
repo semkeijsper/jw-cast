@@ -8,7 +8,7 @@
       <v-list-subheader>{{ languageStore.t('btnDownload') }}</v-list-subheader>
 
       <v-list-item
-        v-for="file in downloadableFiles(videoMedia).reverse()"
+        v-for="file in downloadableFiles(media).reverse()"
         :key="file.checksum"
         :href="file.progressiveDownloadURL"
         :prepend-icon="mdiDownload"
@@ -27,8 +27,7 @@
       <v-divider class="my-1" />
 
       <v-list-item
-        :disabled="!jwOrgUrl"
-        :href="jwOrgUrl ?? undefined"
+        :href="`https://www.jw.org/finder?locale=${languageStore.siteLanguage}&category=${media.primaryCategory}&lank=${media.languageAgnosticNaturalKey}`"
         :prepend-icon="mdiOpenInNew"
         target="_blank"
         :title="languageStore.t('lnkHome')"
@@ -41,19 +40,11 @@
 import type { Video } from '~/common/types';
 import { mdiDownload, mdiOpenInNew } from '@mdi/js';
 
-const props = defineProps<{
-  videoMedia: Video | null;
+defineProps<{
+  media: Video;
   subtitleUrl: string | null;
   loading: boolean;
 }>();
 
 const languageStore = useLanguageStore();
-
-const jwOrgUrl = computed(() => {
-  const video = props.videoMedia;
-  if (!video) {
-    return null;
-  }
-  return `https://www.jw.org/finder?locale=${languageStore.siteLanguage}&category=${video.primaryCategory}&lank=${video.languageAgnosticNaturalKey}`;
-});
 </script>
