@@ -56,10 +56,8 @@ export default defineNuxtConfig({
       // /jw-cast-staging/assets/… on the staging project page
       link: [
         { rel: 'apple-touch-icon', sizes: '180x180', href: `${baseURL}assets/apple-touch-icon.png` },
-        { rel: 'icon', type: 'image/png', sizes: '32x32', href: `${baseURL}assets/favicon-32x32.png` },
-        { rel: 'icon', type: 'image/png', sizes: '16x16', href: `${baseURL}assets/favicon-16x16.png` },
+        { rel: 'icon', href: `${baseURL}favicon.ico` },
         { rel: 'manifest', href: `${baseURL}assets/site.webmanifest` },
-        { rel: 'shortcut icon', href: `${baseURL}favicon.ico` },
       ],
       script: [
         { innerHTML: readFileSync(new URL('build/head.js', import.meta.url), 'utf8') },
