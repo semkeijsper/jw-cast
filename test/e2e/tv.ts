@@ -15,6 +15,8 @@ export interface Tv {
   loaded: { currentTime: number; activeTrackIds: number[] | null; media: { contentId: string; metadata: { title: string }; tracks: { trackContentId: string }[] | null } } | null;
   /** Ends the session as when the TV is switched off */
   lose: () => void;
+  /** Ends the session as when the phone slept: the TV plays on */
+  drop: () => void;
   /** What it plays now */
   media: () => { playerState: string; currentTime: number; activeTrackIds: number[] } | undefined;
 }
@@ -39,6 +41,7 @@ export function installTv(friendlyName: string) {
       write(null);
       connection!.onterminate();
     },
+    drop: () => connection!.onclose({ reason: 'closed' }),
     media: () => {
       const media = read()?.media;
       return media && { ...media, currentTime: now(media) };
@@ -88,7 +91,7 @@ export function installTv(friendlyName: string) {
 
     receive({ type, message, sequenceNumber }: Message) {
       const state = read();
-      if (!state) {
+      if (!state || this !== connection) {
         return;
       }
       const { media } = state;

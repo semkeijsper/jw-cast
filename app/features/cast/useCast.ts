@@ -93,6 +93,14 @@ function rejoin() {
   }
 }
 
+// The SDK's player holds on to the media of a session that dropped, also in the
+// next one, so each session gets its own. It has to be there before the session
+function createPlayer() {
+  remotePlayer = new cast.framework.RemotePlayer();
+  controller = new cast.framework.RemotePlayerController(remotePlayer);
+  controller.addEventListener(cast.framework.RemotePlayerEventType.ANY_CHANGE, () => sync());
+}
+
 function onSessionState({ sessionState, session }: cast.framework.SessionStateEventData) {
   castLog('session state', sessionState);
   const { SESSION_STARTED, SESSION_RESUMED, SESSION_ENDED } = cast.framework.SessionState;
@@ -112,8 +120,9 @@ function onSessionState({ sessionState, session }: cast.framework.SessionStateEv
     // The TV will never answer a load that is under way
     loadId++;
     usePlaybackStore().cast = null;
-    // The SDK still has the session at this point
+    // The SDK still has the session until this event is over
     sync(null);
+    queueMicrotask(createPlayer);
   }
 }
 
@@ -123,13 +132,9 @@ function configure() {
     receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
     autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
   });
-  // While a command is unanswered the SDK shows nothing new, which lasts 10
-  // minutes by default when the TV went away
+  // While a command is unanswered the SDK's player shows nothing new, by default for 10 minutes
   Object.assign(chrome.cast.media.timeout, { play: 5000, pause: 5000, seek: 5000 });
-
-  remotePlayer = new cast.framework.RemotePlayer();
-  controller = new cast.framework.RemotePlayerController(remotePlayer);
-  controller.addEventListener(cast.framework.RemotePlayerEventType.ANY_CHANGE, () => sync());
+  createPlayer();
   context.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, onSessionState);
   isAvailable.value = true;
   castLog('cast configured', context.getCastState());

@@ -33,7 +33,7 @@ What follows was read on 2026-12-28, in the scripts for Chrome 130 to 160 and in
 
 - `CastSession.getMediaSession()` is the first media without an `idleReason`, so it is `null` once a video ended. `RemotePlayer.isMediaLoaded` is no replacement: it blinks while loading.
 - `RemotePlayerController` counts the commands that are unanswered. `playOrPause()` and `muteOrUnmute()` change the `RemotePlayer` at once, and `seek()` and `setVolumeLevel()` send what we put in it. As long as the count is above zero, reports of the TV do not touch the `RemotePlayer`. That keeps the bar from jumping back.
-- That count also survives a session. A pause or a jump waits 10 minutes for its answer by default, so when the TV went away just after one, the bar of the next cast stood still for that long. `chrome.cast.media.timeout` sets it to 5 seconds. Volume has 3 seconds by itself.
+- A pause or a jump waits 10 minutes for its answer by default, and the bar stands still for that long. `chrome.cast.media.timeout` sets it to 5 seconds, after which the SDK asks the TV for its status. Volume has 3 seconds by itself.
 - `ANY_CHANGE` fires for what the SDK writes to the `RemotePlayer`, and not for what we write. While a video plays, the SDK writes `currentTime` every second.
 - Subtitles are not in the `RemotePlayer`, so nothing fires for them.
 - A report of the TV is merged into the media session: what it leaves out stays as it was.
@@ -45,7 +45,9 @@ What follows was read on 2026-12-28, in the scripts for Chrome 130 to 160 and in
 
 ## Ending a session
 
-`SESSION_ENDED` goes out while `getCurrentSession()` still gives the session. After that it is `null` and the `RemotePlayer` is cleared, which fires `ANY_CHANGE`.
+- `SESSION_ENDED` goes out while `getCurrentSession()` still gives the session. After that it is `null`.
+- A session that dropped while the TV plays on (`onclose` with `closed`, as for a phone that slept) does not clear the `RemotePlayer`. It keeps the old media and the count of unanswered commands, also in the next session, so its position and pause are wrong from then on. That is why `useCast` makes a new one after each session.
+- A `RemotePlayerController` that is made while there is a session misses the media that this page loads. So it has to be there before the session.
 
 ## Joining a session that is there
 

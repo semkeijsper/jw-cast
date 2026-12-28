@@ -41,6 +41,8 @@
               :model-value="time"
               :name="languageStore.t('lblProgressBar')"
               :step="1"
+              @end="onDragEnd"
+              @start="dragging = true"
               @update:model-value="seek"
             />
 
@@ -130,15 +132,22 @@ const cast = computed(() => playback.cast);
 // Dragging, a held key and quick taps end in one jump, not in one for each step
 const target = ref<number | null>(null);
 const time = computed(() => target.value ?? cast.value?.position ?? 0);
+const dragging = ref(false);
 let timer: ReturnType<typeof setTimeout>;
 function seek(seconds: number) {
   const to = Math.min(Math.max(seconds, 0), cast.value?.duration ?? 0);
   target.value = to;
   clearTimeout(timer);
   timer = setTimeout(() => {
-    target.value = null;
-    seekTo(to);
+    if (!dragging.value) {
+      target.value = null;
+      seekTo(to);
+    }
   }, 300);
+}
+function onDragEnd(seconds: number) {
+  dragging.value = false;
+  seek(seconds);
 }
 </script>
 
@@ -177,5 +186,10 @@ function seek(seconds: number) {
 
 .volume-slider {
   width: 96px;
+}
+
+/* Vuetify never sees the end of a touch that the browser takes for scrolling, and then takes every later swipe for a drag */
+.cast-bar :deep(.v-slider-track) {
+  touch-action: none;
 }
 </style>

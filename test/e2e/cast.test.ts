@@ -118,6 +118,21 @@ describe('casting', async() => {
     await expect.poll(async() => (await tv()).media!.currentTime).toBe(1);
   });
 
+  it('jumps when the seek bar is let go, however long it is held', async() => {
+    const track = (await bar().locator('.v-slider').first().boundingBox())!;
+    const [left, y] = [track.x + track.width / 4, track.y + track.height / 2];
+    await page.mouse.move(left, y);
+    await page.mouse.down();
+    await page.waitForTimeout(500);
+    await page.mouse.move(left + track.width / 2, y, { steps: 5 });
+    await page.waitForTimeout(500);
+    expect((await tv()).media!.currentTime).toBe(1);
+    expect(await valueOf('lblProgressBar')).toBeGreaterThan(120);
+
+    await page.mouse.up();
+    await expect.poll(async() => (await tv()).media!.currentTime).toBeGreaterThan(120);
+  });
+
   it('mutes, and turns the sound on with the volume', async() => {
     await button('btnMute').click();
     await button('btnUnmute').waitFor();
@@ -149,10 +164,34 @@ describe('casting', async() => {
     await expect.poll(() => valueOf('lblProgressBar'), { timeout: 5000 }).toBeGreaterThan(before + 1);
   });
 
-  it('keeps going after a command that was never answered', async() => {
+  it('follows the TV again after the connection dropped', async() => {
+    await page.evaluate(() => (window as unknown as { tv: Tv }).tv.drop());
+    await bar().waitFor({ state: 'detached' });
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await button('btnPause').click();
+    await button('btnPlay').waitFor();
+    await bar().getByRole('button', { name: '−10 s' }).click();
+
+    await expect.poll(async() => {
+      const { media } = await tv();
+      return [media!.playerState, Math.abs(media!.currentTime - await valueOf('lblProgressBar')) < 1];
+    }).toEqual(['PAUSED', true]);
+    expect((await tv()).picked).toBe(0);
+    await button('btnPlay').click();
+    await button('btnPause').waitFor();
+  });
+
+  it('shows what the TV does when it never answers', async() => {
+    await setTv({ delay: 60_000 });
+    await button('btnPause').click();
+    await button('btnPlay').waitFor();
+    await setTv({ delay: 0 });
+    await button('btnPause').waitFor();
+  });
+
+  it('plays on here when the TV is switched off, and casts again', async() => {
     await setTv({ delay: 1000 });
     await button('btnPause').click();
-    // The TV is gone before it answers
     await page.evaluate(() => (window as unknown as { tv: Tv }).tv.lose());
     await bar().waitFor({ state: 'detached' });
     expect(await plays()).toBe(1);
@@ -161,7 +200,7 @@ describe('casting', async() => {
     await cast();
     await slider('lblProgressBar').waitFor();
     const before = await valueOf('lblProgressBar');
-    await expect.poll(() => valueOf('lblProgressBar'), { timeout: 10_000 }).toBeGreaterThan(before + 1);
+    await expect.poll(() => valueOf('lblProgressBar'), { timeout: 5000 }).toBeGreaterThan(before + 1);
   });
 
   it('stops, and plays on here', async() => {
