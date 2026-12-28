@@ -1,18 +1,12 @@
-import type { SearchResponse } from '~/features/search/types';
+import type { SearchPage } from '~/features/search/types';
 
-const SEARCH_URL = 'https://b.jw-cdn.org/apis/search/results';
-const TOKEN_URL = 'https://b.jw-cdn.org/tokens/jworg.jwt';
+export const PAGE_SIZE = 12;
 
-export function fetchSearch(
-  code: string,
-  query: string,
-  options: { sort: string; offset: number; limit: number },
-  jwt: string,
-): Promise<SearchResponse> {
-  const url = `${SEARCH_URL}/${code}/videos?sort=${options.sort}&offset=${options.offset}&limit=${options.limit}&q=${encodeURIComponent(query)}`;
-  return $fetch<SearchResponse>(url, { headers: { Authorization: `Bearer ${jwt}` } });
-}
-
-export function fetchToken(): Promise<string> {
-  return $fetch<string>(TOKEN_URL, { responseType: 'text' });
+/** One page of results. The browser keeps the token for half an hour, so asking for it costs nothing */
+export async function fetchSearch(code: string, q: string, sort: string, offset: number): Promise<SearchPage> {
+  const token = await $fetch<string>('https://b.jw-cdn.org/tokens/jworg.jwt', { responseType: 'text' });
+  return $fetch<SearchPage>(`https://b.jw-cdn.org/apis/search/results/${code}/videos`, {
+    query: { q, sort, offset, limit: PAGE_SIZE },
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
