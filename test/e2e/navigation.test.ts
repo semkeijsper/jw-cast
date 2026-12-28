@@ -121,8 +121,11 @@ describe('the address', async() => {
     expect(await steps()).toBe(before);
 
     // Escape comes before the browser took the step
-    await button.click();
-    await page.keyboard.press('Escape');
+    await button.evaluate(async(button: HTMLElement) => {
+      button.click();
+      await new Promise(resolve => setTimeout(resolve, 5));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
     await page.waitForTimeout(500);
     expect(await dialog().count()).toBe(0);
     expect(await steps()).toBe(before);
