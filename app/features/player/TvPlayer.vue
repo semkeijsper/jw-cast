@@ -56,7 +56,9 @@
 
       <div v-if="lines && !languageStore.tvSubtitlesOff" class="tv-subtitles"><span>{{ lines }}</span></div>
 
-      <div class="tv-controls">
+      <TvUpNext v-if="open && finished && next" :video="next" @close="close" @play="playNext" />
+
+      <div v-else-if="!finished" class="tv-controls">
         <h1 class="tv-controls__title">{{ video?.title }}</h1>
 
         <div class="tv-controls__bar">
@@ -92,6 +94,16 @@
             </v-btn>
 
             <v-btn :prepend-icon="mdiCog" @click="menu = ''">{{ languageStore.t('lblSettings') }}</v-btn>
+
+            <v-btn
+              :aria-label="languageStore.t('btnPlayFromBeginning')"
+              class="tv-controls__end"
+              :disabled="!duration"
+              :icon="mdiRestart"
+              @click="restart"
+            />
+
+            <v-btn v-if="next" :aria-label="languageStore.t('btnNext')" :icon="mdiSkipNext" @click="playNext" />
           </div>
         </div>
       </div>
@@ -108,13 +120,18 @@
 
 <script setup lang="ts">
 import type { TvMenuItem } from '~/common/tvMenu';
-import { mdiCog, mdiPause, mdiPlay, mdiQualityHigh, mdiSpeedometer } from '@mdi/js';
+import type { Video } from '~/common/types';
+import { mdiCog, mdiPause, mdiPlay, mdiQualityHigh, mdiRestart, mdiSkipNext, mdiSpeedometer } from '@mdi/js';
 
-const emit = defineEmits<{ closed: [] }>();
+/** `next` is what plays after this video */
+const props = defineProps<{ next?: Video }>();
+/** With the key of the last video */
+const emit = defineEmits<{ closed: [lank: string] }>();
 
 const languageStore = useLanguageStore();
 const router = useRouter();
 const playback = usePlaybackStore();
+const watching = useWatchingStore();
 const {
   lank,
   video,
@@ -137,7 +154,7 @@ const { open, close, focusOpener, notFound } = useOpenVideo(
 function onClosed() {
   focusOpener();
   // Vuetify still has to take the dialog away, with the focus in it
-  setTimeout(() => emit('closed'));
+  setTimeout(() => emit('closed', lank.value));
 }
 
 const media = useTemplateRef('media');
@@ -155,13 +172,27 @@ const playing = ref(false);
 const waiting = ref(false);
 const broken = ref(false);
 const duration = ref(0);
+const finished = ref(false);
 watch([file, open], () => {
   broken.value = false;
 });
-watch(lank, () => {
-  playback.position = 0;
+const target = ref<number>();
+let jump: ReturnType<typeof setTimeout>;
+watch(lank, key => {
+  clearTimeout(jump);
+  target.value = undefined;
+  playback.position = watching.get(key)?.position ?? 0;
   duration.value = 0;
-});
+  finished.value = false;
+}, { immediate: true });
+
+let savedAt = 0;
+function save() {
+  if (duration.value) {
+    savedAt = playback.position;
+    watching.save({ lank: lank.value, position: playback.position, duration: duration.value });
+  }
+}
 
 function onRetry() {
   broken.value = false;
@@ -185,9 +216,14 @@ function onTimeUpdate() {
   // A video reports 0 while it loads
   if (media.value && media.value.readyState > 0) {
     playback.position = media.value.currentTime;
+    // A TV that is switched off gives no sign
+    if (Math.abs(playback.position - savedAt) >= 10) {
+      save();
+    }
   }
 }
 function onPlay() {
+  finished.value = false;
   playing.value = true;
   wake();
 }
@@ -197,8 +233,41 @@ function onPause() {
 }
 function onEnded() {
   playback.position = 0;
+  save();
   if (menu.value === undefined) {
+    finish();
+  }
+}
+function finish() {
+  if (props.next) {
+    finished.value = true;
+  }
+  else {
     close();
+  }
+}
+// The button with the focus goes away
+watch(finished, now => {
+  if (!now) {
+    screen.value?.focus();
+  }
+});
+function playNext() {
+  save();
+  wanted = true;
+  screen.value!.focus();
+  // In place of this video, so that Back still goes to the catalog
+  router.replace({ params: { videoId: props.next!.languageAgnosticNaturalKey } });
+}
+function restart() {
+  if (failed.value || broken.value) {
+    playback.position = 0;
+    wanted = true;
+    onRetry();
+  }
+  else {
+    seekTo(0);
+    play();
   }
 }
 function togglePlay() {
@@ -216,9 +285,7 @@ function togglePlay() {
 
 // Only the last of a series of presses reaches the video, because a TV needs a
 // moment for each jump
-const target = ref<number>();
 const position = computed(() => target.value ?? playback.position);
-let jump: ReturnType<typeof setTimeout>;
 function seekTo(seconds: number, delay = 0) {
   target.value = Math.min(Math.max(seconds, 0), Math.max(duration.value - 1, 0));
   clearTimeout(jump);
@@ -314,14 +381,21 @@ watch(menu, now => {
   if (now === undefined) {
     menuClosed = Date.now();
     if (media.value?.ended) {
-      afterNavigation(router, close);
+      const finishIfEnded = () => media.value?.ended && finish();
+      // Closed by Back, the step in the history was made already
+      if (history.state?.dialog) {
+        afterNavigation(router, finishIfEnded);
+      }
+      else {
+        finishIfEnded();
+      }
     }
   }
 });
 
 function onClick(event: MouseEvent) {
   fillScreen();
-  if (!(event.target as HTMLElement).closest('.tv-controls__bar, .v-alert')) {
+  if (!(event.target as HTMLElement).closest('.tv-controls__bar, .tv-next, .v-alert')) {
     togglePlay();
   }
 }
@@ -337,6 +411,11 @@ function onKeydown(event: KeyboardEvent) {
   }
   if (isBackKey(event)) {
     close();
+  }
+  else if (finished.value) {
+    if (!moveFocus(event, screen.value!)) {
+      return;
+    }
   }
   else if (event.target === screen.value || !wasShown || event.target === bar.value) {
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
@@ -388,11 +467,13 @@ watch(open, isOpen => {
   menu.value = undefined;
   wanted = true;
   if (isOpen) {
+    finished.value = false;
     wake();
     fillScreen();
     nextTick(() => screen.value?.focus());
   }
   else {
+    save();
     leaveScreen();
   }
 }, { immediate: true });
@@ -412,10 +493,19 @@ function onFullscreenChange() {
     }, 300);
   }
 }
-onMounted(() => document.addEventListener('fullscreenchange', onFullscreenChange));
+function onVisibilityChange() {
+  if (document.hidden && open.value) {
+    save();
+  }
+}
+onMounted(() => {
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+});
 
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   clearTimeout(hiding);
   clearTimeout(jump);
   leaveScreen();
@@ -509,5 +599,8 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 1rem;
   align-items: center;
+}
+.tv-controls__end {
+  margin-left: auto;
 }
 </style>

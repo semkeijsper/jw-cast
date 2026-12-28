@@ -11,8 +11,8 @@
       <p v-else>{{ languageStore.t('MsgNoContent') }}</p>
     </div>
 
-    <TvHome :categories="categories" />
-    <TvPlayer @closed="focusFirst" />
+    <TvHome v-model:row="row" :categories="categories" />
+    <TvPlayer :next="next" @closed="onClosed" />
   </div>
 </template>
 
@@ -22,7 +22,24 @@ definePageMeta({ key: 'tv' });
 
 const languageStore = useLanguageStore();
 const route = useRoute();
-const { categories, isEmpty, failed, retry } = useCatalog();
+const { categories: mainRows, isEmpty, ...main } = useCatalog();
+const { categories: moreRows, ...more } = useCatalog(tvRows);
+const catalog = computed(() => (mainRows.value.length > 0 ? [...mainRows.value, ...moreRows.value] : []));
+
+// Waits for the row at the top, which would push the others down
+const { row: resume, retry: retryResume } = useResumeRow();
+const categories = computed(() =>
+  (resume.value === undefined ? [] : [resume.value, ...catalog.value].filter(category => !!category)));
+
+const failed = computed(() => main.failed.value || more.failed.value);
+function retry() {
+  main.retry();
+  more.retry();
+  retryResume();
+}
+
+const row = ref<string>();
+const next = computed(() => nextVideo(catalog.value, String(route.params.videoId), row.value));
 
 const topDialog = () => [...document.querySelectorAll('.v-dialog.v-overlay--active')].at(-1);
 
@@ -38,6 +55,17 @@ function focusFirst() {
   if (!route.params.videoId && document.activeElement === document.body) {
     document.querySelector<HTMLElement>('.tv-home .video-card')?.focus();
   }
+}
+// The last video can be another one than was opened, and a finished one leaves its row
+function onClosed(lank: string) {
+  const isLast = (element?: Element | null) => !!element?.getAttribute('href')?.endsWith(`/${lank}`);
+  if (!isLast(document.activeElement) && !topDialog()) {
+    // The same video can be in another row too
+    const cards = [...document.querySelectorAll<HTMLElement>('.tv-home .video-card')].filter(card => isLast(card));
+    const inRow = cards.find(card => card.closest<HTMLElement>('.tv-row')!.dataset.key === row.value);
+    (inRow ?? cards[0])?.focus();
+  }
+  focusFirst();
 }
 watch(categories, focusFirst, { flush: 'post' });
 onMounted(focusFirst);
@@ -111,9 +139,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
 }
 .tv-message {
   position: absolute;
-  top: 16vh;
-  right: 4vw;
+  top: 34vh;
+  right: 50vw;
   left: 4vw;
   z-index: 1;
+  background: rgb(var(--v-theme-background));
 }
 </style>

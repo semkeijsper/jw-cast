@@ -56,7 +56,7 @@ One plain question, never a code review:
 | Framework | Vue 3 |
 | Language | TypeScript 6 (strict mode) |
 | UI Library | Vuetify 4 via `vuetify-nuxt-module` (sass variables in `app/assets/styles/settings.scss`) |
-| State | The URL, and two Pinia composition stores: `language` + `playback` |
+| State | The URL, and Pinia composition stores: `language`, `playback` and, for TV mode, `watching` |
 | Routing | Vue Router 4 via Nuxt pages/ |
 | Video player | Plyr, in a component that loads when a video opens |
 | Chromecast | Google Cast Web Sender SDK (Default Media Receiver) |
@@ -187,6 +187,9 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 - **Samsung's browser gives a page no keys**: they move a pointer. `useSamsungRemote` hides that pointer and turns its moves and clicks back into keys. It leaves the pointer alone in the search dialog, for the keyboard of the TV, and shows it at the edge of the screen, where it has no room to move on. It is made from reports of others and untested on a real TV.
 - **Back** closes a menu through `useBackDialog`, like the dialogs of the normal mode. A browser may also only end the full screen, which then closes the menu or the video.
 - **`TvPlayer` plays without Plyr**, with a `<video>` and lines of its own. Subtitles can be switched off apart from the normal mode, in the cookie `jw_tvSubtitlesOff`.
+- **Videos that were not finished** are in `localStorage` (`jw_tvWatching`), only in that browser. `useWatchingStore` saves them from `TvPlayer`, and `useResumeRow` makes the row at the top of them.
+- **After a video** `TvUpNext` counts down to the next one in the row it was chosen from (`nextVideo`), and after the last one the player closes.
+- `tvRows` in `useCatalog.ts` are the rows that only a TV shows, below those of the normal mode.
 - `<html class="tv">` makes all text grow along with the screen. Use `rem`, `vw` and `vh`.
 
 ## Chromecast
