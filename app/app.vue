@@ -32,6 +32,7 @@ onMounted(() => {
   history.replaceState({ ...history.state, replaced: false }, '');
 });
 
-// After a deploy, an open page asks for files that are gone
-useNuxtApp().hook('app:chunkError', () => reloadNuxtApp());
+// After a deploy, an open page asks for files that are gone. Without a
+// connection it stays as it is
+useNuxtApp().hook('app:chunkError', () => fetch(location.href).then(() => reloadNuxtApp(), () => {}));
 </script>

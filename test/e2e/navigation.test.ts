@@ -70,6 +70,20 @@ describe('the address', async() => {
     expect(path()).toBe(`/${SITE_LOCALE}/${VIDEO_LANK}`);
   });
 
+  it('goes on with a search for a language from its list', async() => {
+    page = await createPage(`/${SITE_LOCALE}`);
+    const field = page.locator('.v-main .v-autocomplete input');
+    await field.click();
+    const found = page.locator('.v-overlay-container .v-list-item');
+    await found.first().waitFor();
+    await page.keyboard.type('spa');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.type('a');
+    await page.waitForTimeout(100);
+    await page.keyboard.type('n');
+    expect(await field.inputValue()).toBe('spaan');
+  });
+
   it('closes a menu on Back, and not the video below it', async() => {
     page = await createPage(`/${SITE_LOCALE}`);
     await card().click();
@@ -89,6 +103,19 @@ describe('the address', async() => {
     await card().click();
     await page.waitForSelector('.plyr video');
     expect(await page.evaluate(() => performance.getEntriesByType('navigation').map(entry => (entry as PerformanceNavigationTiming).type))).toEqual(['reload']);
+  });
+
+  it('stays as it is when the player does not come because the connection is gone', async() => {
+    page = await createPage(`/${SITE_LOCALE}`);
+    await card().waitFor();
+    await page.route('**/_nuxt/*.js', route => route.abort());
+    await page.route(`${page.url()}/*`, route => route.abort());
+    const check = page.waitForEvent('requestfailed', request => request.url() === page.url());
+    await card().click();
+    expect((await check).isNavigationRequest()).toBe(false);
+    // Long enough to load the page again
+    await page.waitForTimeout(500);
+    expect(await card().isVisible()).toBe(true);
   });
 
   it('opens a shared video, and the catalog after it', async() => {

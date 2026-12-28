@@ -11,6 +11,9 @@ it.each([
   [3600, '1:00:00'],
   [3723, '1:02:03'],
   [36_000, '10:00:00'],
+  [-1, '0:00'],
+  [Number.NaN, '0:00'],
+  [Infinity, '0:00'],
 ])('writes %s seconds as %s', (seconds, text) => {
   expect(formatTime(seconds)).toBe(text);
 });
