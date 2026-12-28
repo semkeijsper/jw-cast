@@ -2,12 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { flattenLayers } from './build/flatten-layers';
 import { addHead, pages, sitemap, siteUrl } from './build/page-head';
 
-const theme = {
-  themes: {
-    light: { colors: { primary: '#4a6da7' } },
-    dark: { colors: { primary: '#4a6da7' } },
-  },
-};
+const colors = { primary: '#4a6da7' };
+const theme = { themes: { light: { colors }, dark: { colors } } };
 
 const field = { density: 'compact', hideDetails: 'auto', variant: 'outlined' } as const;
 
@@ -87,16 +83,7 @@ export default defineNuxtConfig({
     },
     vuetifyOptions: {
       // Vuetify 2 breakpoints; keep in sync with $grid-breakpoints in settings.scss
-      display: {
-        thresholds: {
-          xs: 0,
-          sm: 600,
-          md: 960,
-          lg: 1264,
-          xl: 1904,
-          xxl: 2560,
-        },
-      },
+      display: { thresholds: { md: 960, lg: 1264 } },
       theme,
       icons: { defaultSet: 'mdi-svg' },
       defaults: {
