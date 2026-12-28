@@ -1,25 +1,23 @@
 <template>
   <!-- Diagnostics only, shown behind ?castdebug — deliberately not translated -->
-  <v-card v-if="enabled" class="cast-debug" elevation="12">
+  <v-card v-if="enabled" class="cast-debug" elevation="5">
     <div class="d-flex align-center px-2 py-1">
       <v-btn
         density="compact"
-        :icon="collapsed ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+        :icon="collapsed ? mdiChevronUp : mdiChevronDown"
         size="small"
-        variant="text"
         @click="collapsed = !collapsed"
       />
 
-      <span class="text-caption font-weight-medium">cast debug</span>
-      <span class="text-caption text-medium-emphasis ml-2">{{ castLogLines.length }}</span>
+      <span class="text-body-small font-weight-medium">cast debug</span>
+      <span class="text-body-small text-medium-emphasis ml-2">{{ castLogLines.length }}</span>
 
       <v-spacer />
 
       <v-btn
-        class="text-caption"
+        class="text-body-small"
         density="compact"
         size="small"
-        variant="text"
         @click="onCopy"
       >
         {{ copied ? 'copied' : 'copy' }}
@@ -27,9 +25,8 @@
 
       <v-btn
         density="compact"
-        icon="mdi-delete-outline"
+        :icon="mdiDeleteOutline"
         size="small"
-        variant="text"
         @click="clearCastLog"
       />
     </div>
@@ -39,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import { mdiChevronDown, mdiChevronUp, mdiDeleteOutline } from '@mdi/js';
 
 const enabled = ref(false);
 const collapsed = ref(false);

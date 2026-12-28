@@ -7,6 +7,7 @@ import {
   pickLanguage,
   playerState,
   resolveLanguages,
+  resolveNames,
   SITE_LOCALE,
   startPlayback,
   VIDEO_LANK,
@@ -41,11 +42,15 @@ describe('video player', async() => {
   });
 
   let page: Page;
+  let names: Record<string, string>;
   let labels: Record<string, string>;
   let noSubtitleLanguage: string;
   let openedTitle: string;
 
+  const closeDialog = () => page.getByRole('button', { name: names.btnClose, exact: true }).click();
+
   beforeAll(async() => {
+    names = await resolveNames();
     ({ labels, withoutSubtitles: noSubtitleLanguage } = await resolveLanguages([SITE_LOCALE, 'es']));
 
     // Desktop viewport: the transcript control is only injected above smAndDown
@@ -65,7 +70,7 @@ describe('video player', async() => {
     const before = await playerState(page);
     expect(before.trackEls).toContain(`subtitles:${SITE_LOCALE}`);
 
-    await pickLanguage(page, 'mdi-subtitles', labels.es!);
+    await pickLanguage(page, names.hdgSubtitles!, labels.es!);
     await waitForSubtitleTrack(page, 'es');
     await waitForCues(page, 'es');
 
@@ -79,7 +84,7 @@ describe('video player', async() => {
   });
 
   it('drops the track for a language that has no subtitles, still without reloading', async() => {
-    await pickLanguage(page, 'mdi-subtitles', noSubtitleLanguage);
+    await pickLanguage(page, names.hdgSubtitles!, noSubtitleLanguage);
     await waitForSubtitleTrack(page, null);
 
     const after = await playerState(page);
@@ -89,7 +94,7 @@ describe('video player', async() => {
   });
 
   it('re-activates cues when switching back to a language that has them', async() => {
-    await pickLanguage(page, 'mdi-subtitles', labels[SITE_LOCALE]!);
+    await pickLanguage(page, names.hdgSubtitles!, labels[SITE_LOCALE]!);
     await waitForSubtitleTrack(page, SITE_LOCALE);
     await waitForCues(page, SITE_LOCALE);
 
@@ -107,7 +112,7 @@ describe('video player', async() => {
       { timeout: 10_000 },
     );
 
-    await pickLanguage(page, 'mdi-subtitles', labels.es!);
+    await pickLanguage(page, names.hdgSubtitles!, labels.es!);
     await waitForSubtitleTrack(page, 'es');
 
     const off = await playerState(page);
@@ -124,7 +129,7 @@ describe('video player', async() => {
     const before = await playerState(page);
 
     // A different audio language is a different file, so this one does reload
-    await pickLanguage(page, 'mdi-volume-high', labels[SITE_LOCALE]!);
+    await pickLanguage(page, names.ttlAudio!, labels[SITE_LOCALE]!);
     await page.waitForFunction(
       expected => {
         const video = document.querySelector('.plyr video') as HTMLVideoElement | null;
@@ -149,7 +154,7 @@ describe('video player', async() => {
     await page.waitForTimeout(2000);
     const before = await playerState(page);
 
-    await page.locator('.v-toolbar .mdi-close').first().click();
+    await closeDialog();
     await page.waitForSelector('.plyr video', { state: 'detached', timeout: 15_000 });
 
     await page.locator('.video-card').first().click();
@@ -177,7 +182,7 @@ describe('video player', async() => {
 
   it('starts a different video from the beginning', async() => {
     const current = (await page.locator('.dialog-title').first().textContent()) ?? '';
-    await page.locator('.v-toolbar .mdi-close').first().click();
+    await closeDialog();
     await page.waitForSelector('.plyr video', { state: 'detached', timeout: 15_000 });
 
     const cards = page.locator('.video-card');
@@ -187,7 +192,7 @@ describe('video player', async() => {
       if (((await page.locator('.dialog-title').first().textContent()) ?? '') !== current) {
         break;
       }
-      await page.locator('.v-toolbar .mdi-close').first().click();
+      await closeDialog();
       await page.waitForSelector('.plyr video', { state: 'detached', timeout: 15_000 });
     }
 

@@ -7,12 +7,13 @@
       </span>
 
       <v-row>
-        <v-col cols="12" lg="4" sm="6" xs="12">
+        <v-col cols="12" lg="4" sm="6">
           <LanguageSelect
             v-model="siteLanguage"
             class="mt-4"
-            icon="mdi-translate"
+            :icon="mdiTranslate"
             :items="languageStore.languages"
+            :label="languageStore.t('lnkLanguage')"
           />
         </v-col>
       </v-row>
@@ -35,8 +36,13 @@
     <template v-if="ready">
       <VideoCategory category-name="LatestVideos" divider grid>
         <template v-if="languageStore.whatsappChannel" #title-actions>
-          <v-btn color="primary" variant="outlined" @click="uiStore.setGetNotifiedDialog(true)">
-            <v-icon :start="!xs">mdi-bell</v-icon>
+          <v-btn
+            :aria-label="languageStore.whatsappChannel.ctaLabel"
+            color="primary"
+            variant="outlined"
+            @click="uiStore.setGetNotifiedDialog(true)"
+          >
+            <v-icon :icon="mdiBell" :start="!xs" />
             <span class="d-none d-sm-inline">{{ languageStore.whatsappChannel.ctaLabel }}</span>
           </v-btn>
         </template>
@@ -50,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { useDisplay } from 'vuetify';
+import { mdiBell, mdiTranslate } from '@mdi/js';
 import { htmlLangOf, seoFor, SITE_URL } from '~/config/seoMeta';
 
 definePageMeta({

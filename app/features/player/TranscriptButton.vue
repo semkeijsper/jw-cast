@@ -4,7 +4,7 @@
     :color="subtitleUrl ? 'primary' : undefined"
     :disabled="subtitleUrl === null"
     :loading="loading"
-    :prepend-icon="uiStore.transcriptPanel ? 'mdi-arrow-left' : 'mdi-script-text-outline'"
+    :prepend-icon="uiStore.transcriptPanel ? mdiArrowLeft : mdiScriptTextOutline"
     :variant="uiStore.transcriptPanel ? 'outlined' : 'elevated'"
     @click="uiStore.setTranscriptPanel(!uiStore.transcriptPanel)"
   >
@@ -13,6 +13,8 @@
 </template>
 
 <script setup lang="ts">
+import { mdiArrowLeft, mdiScriptTextOutline } from '@mdi/js';
+
 defineProps<{
   loading: boolean;
   subtitleUrl: string | null;

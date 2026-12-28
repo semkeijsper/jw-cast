@@ -8,7 +8,7 @@
             color="primary"
             :disabled="!castAvailable || !videoMedia"
             :loading="loading || isAwaitingDevice"
-            prepend-icon="mdi-cast"
+            :prepend-icon="mdiCast"
             variant="elevated"
             v-bind="{ ...menuProps, ...tooltipProps }"
           >
@@ -18,13 +18,13 @@
       </v-tooltip>
     </template>
 
-    <v-list v-if="videoMedia" density="compact">
+    <v-list v-if="videoMedia">
       <v-list-subheader>{{ languageStore.t('chromecast') }}</v-list-subheader>
 
       <v-list-item
         v-for="file in downloadableFiles(videoMedia).reverse()"
         :key="file.checksum"
-        prepend-icon="mdi-cast"
+        :prepend-icon="mdiCast"
         :title="file.label"
         @click="onSelectFile(file)"
       />
@@ -34,6 +34,7 @@
 
 <script setup lang="ts">
 import type { MediaFile, Video } from '~/common/types';
+import { mdiCast } from '@mdi/js';
 
 const props = defineProps<{
   videoMedia: Video | null;

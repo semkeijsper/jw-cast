@@ -14,21 +14,15 @@
         <template #append>
           <VideoDownloadMenu :subtitle-url="subtitleUrl" :video-media="videoMedia" />
 
-          <v-btn icon @click="dialog = false">
-            <v-icon>mdi-close</v-icon>
-          </v-btn>
+          <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="dialog = false" />
         </template>
       </v-toolbar>
 
       <!-- Loading state -->
       <v-responsive v-if="loading || !videoMedia" :aspect-ratio="16 / 9" class="player-frame">
-        <v-container fill-height fluid>
-          <v-row justify="center">
-            <v-col class="d-flex justify-center">
-              <v-progress-circular color="primary" indeterminate size="48" />
-            </v-col>
-          </v-row>
-        </v-container>
+        <div class="fill-height d-flex align-center justify-center">
+          <v-progress-circular color="primary" indeterminate size="48" />
+        </div>
       </v-responsive>
 
       <!-- Player -->
@@ -53,23 +47,24 @@
               :src="videoPoster"
             >
               <div class="cast-placeholder-overlay d-flex flex-column align-center justify-center">
-                <v-progress-circular v-if="cast?.loading" color="white" indeterminate size="48" />
+                <v-progress-circular v-if="cast?.loading" indeterminate size="48" />
 
                 <template v-else>
-                  <v-icon v-if="cast" color="white" size="56">mdi-cast-connected</v-icon>
+                  <v-icon v-if="cast" :icon="mdiCastConnected" size="56" />
 
                   <v-btn
                     v-else
                     :aria-label="languageStore.t('btnPlay')"
                     color="primary"
                     :disabled="!bestFile(videoMedia)"
-                    icon="mdi-play"
+                    :icon="mdiPlay"
                     :loading="subtitleLoading"
                     size="x-large"
+                    variant="elevated"
                     @click="onPlayOnTv"
                   />
 
-                  <span v-if="castDeviceName" class="mt-2 text-body-1 text-white">{{ castDeviceName }}</span>
+                  <span v-if="castDeviceName" class="mt-2 text-body-large">{{ castDeviceName }}</span>
                 </template>
               </div>
             </v-img>
@@ -102,8 +97,9 @@
               <LanguageSelect
                 v-model="videoLanguage"
                 class="mt-4"
-                icon="mdi-volume-high"
+                :icon="mdiVolumeHigh"
                 :items="availableLanguages"
+                :label="languageStore.t('ttlAudio')"
               />
             </v-col>
 
@@ -111,8 +107,9 @@
               <LanguageSelect
                 v-model="subtitleLanguage"
                 class="mt-4"
-                icon="mdi-subtitles"
+                :icon="mdiSubtitles"
                 :items="availableLanguages"
+                :label="languageStore.t('hdgSubtitles')"
                 :loading="subtitleLoading"
                 :message="subtitleFallbackHint"
               />
@@ -141,7 +138,7 @@
 </template>
 
 <script setup lang="ts">
-import { useDisplay } from 'vuetify';
+import { mdiCastConnected, mdiClose, mdiPlay, mdiSubtitles, mdiVolumeHigh } from '@mdi/js';
 
 const languageStore = useLanguageStore();
 const uiStore = useUiStore();
@@ -310,6 +307,7 @@ watch(dialog, open => {
 .cast-placeholder-overlay {
   height: 100%;
   background: rgba(0, 0, 0, 0.55);
+  color: #fff;
 }
 /* v-responsive defaults to flex: 1 0 auto; inside the fullscreen dialog's
    flex-column card it grows past its 16:9 sizer on tall mobile viewports,

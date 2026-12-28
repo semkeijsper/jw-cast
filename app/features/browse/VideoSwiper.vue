@@ -24,7 +24,6 @@ import type { SwiperOptions } from 'swiper/types';
 import type { Video } from '~/common/types';
 import { FreeMode, Navigation, Scrollbar } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/vue';
-import { useDisplay } from 'vuetify';
 
 defineProps<{ videos: Video[] }>();
 

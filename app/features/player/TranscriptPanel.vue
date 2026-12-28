@@ -4,41 +4,30 @@
       <v-text-field
         v-model="query"
         clearable
-        density="compact"
-        hide-details
         :placeholder="languageStore.t('lnkSearch')"
-        prepend-inner-icon="mdi-magnify"
-        variant="outlined"
+        :prepend-inner-icon="mdiMagnify"
         @keydown.esc="onEscape"
       />
 
-      <v-btn density="comfortable" icon variant="text" @click="onCopy">
-        <v-icon :color="copied ? 'success' : undefined">
-          {{ copied ? 'mdi-check' : 'mdi-content-copy' }}
-        </v-icon>
+      <v-btn :aria-label="languageStore.t('copy')" density="comfortable" icon @click="onCopy">
+        <v-icon :color="copied ? 'success' : undefined" :icon="copied ? mdiCheck : mdiContentCopy" />
       </v-btn>
 
       <v-btn
         v-if="expandable"
+        :aria-label="languageStore.t(uiStore.transcriptExpanded ? 'btnDisableFullScreen' : 'btnEnableFullScreen')"
         density="comfortable"
-        icon
-        variant="text"
+        :icon="uiStore.transcriptExpanded ? mdiArrowCollapseDown : mdiArrowExpandUp"
         @click="onToggleExpand"
-      >
-        <v-icon>
-          {{ uiStore.transcriptExpanded ? 'mdi-arrow-collapse-down' : 'mdi-arrow-expand-up' }}
-        </v-icon>
-      </v-btn>
+      />
 
       <v-btn
         v-if="closable"
+        :aria-label="languageStore.t('btnClose')"
         density="comfortable"
-        icon
-        variant="text"
+        :icon="mdiClose"
         @click="uiStore.setTranscriptPanel(false)"
-      >
-        <v-icon>mdi-close</v-icon>
-      </v-btn>
+      />
     </div>
 
     <div v-if="loading" class="d-flex flex-grow-1 align-center justify-center pa-4">
@@ -55,7 +44,7 @@
     <div v-else class="cue-area flex-grow-1">
       <div
         v-if="isFiltering"
-        class="match-count px-3 py-1 text-caption text-medium-emphasis"
+        class="match-count px-3 py-1 text-body-small text-medium-emphasis"
       >
         {{ filteredCues.length }} / {{ cues.length }}
       </div>
@@ -97,10 +86,12 @@
       <v-fade-transition>
         <v-btn
           v-if="userScrolled && !isFiltering && activeIndex >= 0"
+          :aria-label="languageStore.t('lblNowPlaying')"
           class="resume-btn"
           color="primary"
-          :icon="activeAbove ? 'mdi-arrow-up' : 'mdi-arrow-down'"
+          :icon="activeAbove ? mdiArrowUp : mdiArrowDown"
           size="small"
+          variant="elevated"
           @click="onResume"
         />
       </v-fade-transition>
@@ -110,6 +101,7 @@
 
 <script setup lang="ts">
 import type { SubtitleCue } from '~/common/types';
+import { mdiArrowCollapseDown, mdiArrowDown, mdiArrowExpandUp, mdiArrowUp, mdiCheck, mdiClose, mdiContentCopy, mdiMagnify } from '@mdi/js';
 
 const props = defineProps<{
   vttUrl: string | null;

@@ -1,15 +1,12 @@
 <template>
   <v-autocomplete
     v-model="model"
-    density="compact"
-    hide-details="auto"
+    :aria-label="label"
     :item-title="languageLabel"
     item-value="locale"
     :items="items"
-    :list-props="{ density: 'compact' }"
     :messages="message ?? []"
     :prepend-icon="icon"
-    variant="outlined"
   />
 </template>
 
@@ -19,7 +16,9 @@ import type { Language } from '~/common/types';
 defineProps<{
   items: Language[];
   icon: string;
-  /** Shown under the field; `hide-details="auto"` keeps the slot collapsed without one */
+  /** For screen readers; the icon shows it to everyone else */
+  label: string;
+  /** Shown under the field */
   message?: string;
 }>();
 

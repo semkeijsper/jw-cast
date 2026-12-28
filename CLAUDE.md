@@ -58,7 +58,7 @@ One plain question, never a code review:
 | UI Library | Vuetify 4 via `vuetify-nuxt-module` (sass variables in `app/assets/styles/settings.scss`) |
 | State | Pinia (three composition stores: `language` + `ui` + `playback`) |
 | Routing | Vue Router 4 via Nuxt pages/ |
-| Video player | Plyr (dynamic import, client-only; patched via `patches/plyr.patch`) |
+| Video player | Plyr (dynamic import, client-only) |
 | Chromecast | Google Cast Web Sender SDK (Default Media Receiver) |
 | Carousel | Swiper 14 via `swiper/vue` |
 | HTTP client | `$fetch` (Nuxt built-in, via ofetch) via typed wrappers in `common/api.ts` and `features/search/searchApi.ts` |
@@ -101,14 +101,16 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 - **Store mutations:** `set` prefix (`setSiteLanguage`, `setVideoDialog`); higher-level actions are verbs (`openVideo`)
 - **Store locale state vs resolved objects:** locale strings keep plain names (`siteLanguage`, `videoLanguage`, `subtitleLanguage`); the resolved `Language`-object getters carry an `Info` suffix (`siteLanguageInfo`, …) and are typed non-null — no `!` needed at call sites
 - **Dialog state:** `dialog` computed wrapping the store boolean (get/set pattern); the transcript is a *panel*: `transcriptPanel` / `setTranscriptPanel`
-- **CSS classes:** kebab-case; Vuetify utilities (`d-flex`, `text-white`, etc.)
+- **CSS classes:** kebab-case; Vuetify utilities (`d-flex`, `align-center`, etc.), as far as `settings.scss` switches them on: there are no colour classes, and only `d-`, `ga-` and `justify-` have variants per screen size
 
 ### Styling
 
-- Scoped CSS (plain, not SCSS) inside `.vue` files; global reset lives in `assets/styles/main.css`
+- Scoped CSS (plain, not SCSS) inside `.vue` files; page-wide rules live in `assets/styles/main.css`
+- Props that every button, list, field or slider repeats are Vuetify `defaults` in `nuxt.config.ts`
+- Icons are imported from `@mdi/js` where they are used, so a build holds only those. A button with only an icon needs an `aria-label` from `t(key)`; the browser suite finds it by that name
 - Vuetify grid (`v-container`, `v-row`, `v-col`) for layout; use `<PageSection>` for the centered max-width page sections
-- Responsive breakpoints via `useDisplay()` from `'vuetify'`
-- Dark mode: detected at startup in `app.vue` and follows OS theme changes via a `matchMedia` listener
+- Responsive breakpoints via `useDisplay()`, which is auto-imported
+- Dark mode follows the device; Vuetify does that by itself
 - Image gradient overlay: `<div class="image-overlay">` inside `<v-img>` with `background: linear-gradient(...)`
 - Video/search result cards: always use the shared `VideoCard.vue` (`src`, `title` props, `click` event) — do not duplicate card markup in consumers
 
@@ -132,7 +134,7 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 
 Consequences for adding a locale block:
 - **`en` is the fallback of last resort and MUST stay complete** — including the jw-overlap keys above. If the translations fetch fails, `en` is all that's left; a missing key would render the raw key string.
-- **Every other locale block only carries what jw.org does NOT provide**: the bespoke shell copy (`guide`, `searchPlaceholder`, `searchFailed`, `loadFailed`, `retry`, `noTranscript`, `noResults`, `transcript`) plus the three search **sort labels** (`sortRelevance` / `sortNewest` / `sortOldest`). Do not re-add jw-overlap keys to non-`en` blocks — they're redundant (runtime covers them, `en` covers failure).
+- **Every other locale block only carries what jw.org does NOT provide**: the bespoke shell copy (`guide`, `searchPlaceholder`, `searchFailed`, `loadFailed`, `retry`, `noTranscript`, `noResults`, `transcript`, `copy`) plus the three search **sort labels** (`sortRelevance` / `sortNewest` / `sortOldest`). Do not re-add jw-overlap keys to non-`en` blocks — they're redundant (runtime covers them, `en` covers failure).
 - **Sort labels come from the search API, verbatim.** jw.org has no translation key for them; fetch `search/results/:code/videos?...` and copy `sorts[].label` for `rel`/`newest`/`oldest` so the pre-query dropdown matches the labels the API returns post-query. (`SearchDialog` shows the sort dropdown before any query using these fallbacks; once a search runs, `response.sorts` labels take over.)
 - jw's positional placeholders are Java-style `%1$s`; `t()` does **no** interpolation — components substitute (see the `fmt` helper in `SearchDialog.vue`).
 
@@ -189,7 +191,7 @@ Mobile ergonomics: the dialog auto-enters fullscreen when the device rotates to 
 
 Things verified against the SDK source (`cast_sender.js`, `cast_framework.js`, `eureka/clank/cast_sender.js`) — check there before trusting the docs:
 
-- **Readiness.** The loader captures `window.__onGCastApiAvailable` once, replaces it with a two-tick counter (framework `onload` + the sender script's own call) and invokes the captured callback with `true` when both land. The inline stub in `nuxt.config.ts` is that callback: it sets `window.__castApiReady` and dispatches `castapiavailable`, which `initCast()` waits for. Nothing else may assign the global.
+- **Readiness.** The loader captures `window.__onGCastApiAvailable` once, replaces it with a two-tick counter (framework `onload` + the sender script's own call) and invokes the captured callback with `true` when both land. `initCast()` sets that callback and then loads the script. Nothing else may assign the global.
 - **`requestSession()` resolves after the session exists** (`getCurrentSession()` is set and the state event dispatched before it settles), with `null`; it rejects with a `chrome.cast.ErrorCode`, `'cancel'` for a dismissed picker. `castMedia` still races it against the session event, because the legacy SDK's `new_session` handler falls through to the join listener when it has no pending request on record, in which case the promise never settles.
 - **`SESSION_STARTING` only fires after a receiver action**, which Chrome on Android does not send — there a session the user just started reports `SESSION_RESUMED`. Nothing may depend on `SESSION_STARTING`/`SESSION_STARTED` specifically.
 - **`RemotePlayer.isMediaLoaded` is `playerState != IDLE`**, so it blinks during loads; the media session is the stable signal.
@@ -242,43 +244,18 @@ Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three proje
 
 ## Legacy browser support
 
-The site is watched on TVs, and Samsung's Tizen browser is years behind desktop Chromium (Tizen 6.5 ≈ Cr 85, 7.0 ≈ Cr 94, 8.0 ≈ Cr 108). `LEGACY_TARGET` in `nuxt.config.ts` pins the floor at **Chromium 85** and feeds `vite.build.target`/`cssTarget` — Vite's own default is roughly Cr 107, which no TV reaches.
+The site is watched on TVs, and Samsung's Tizen browser is years behind desktop Chromium (Tizen 6.5 ≈ Cr 85, 7.0 ≈ Cr 94, 8.0 ≈ Cr 108). The floor is **Chromium 85**, `build.target` in `nuxt.config.ts`. Every browser gets the same files:
 
-**Cascade layers are the thing that breaks the site outright.** Vuetify 4 puts *all* of its CSS inside `@layer`, and an engine that does not know the at-rule discards the whole block — reset, components, utilities and the `:root { --v-theme-* }` variables alike. The page still boots and still fetches, so it looks like a styling bug; it is a total loss of the stylesheet. Vuetify 3.6 had a `$layers` opt-out; [v4 removed it](https://github.com/vuetifyjs/vuetify/issues/20232), and no bundler setting can lower `@layer` — layers invert specificity, so lowering it means rewriting every selector.
+- **`build/flatten-layers.ts`** rewrites the one stylesheet at the end of a build. Vuetify puts all its CSS inside `@layer`, and an engine below Chromium 99 drops such a block whole, so the layers become specificity. The same pass rewrites the other CSS that the minifier leaves too new. `pnpm dev` serves the layers as they are: check an old browser against `pnpm build` output.
+- **`build/head.js`** runs inline in the page before anything else. It adds the methods that Chromium 85 lacks and the app or a package calls; a missing one goes there.
+- **`?compat`** in the address shows a box with the browser version and every error, also when the app does not start. It is for a TV, which has no console, so its text is untranslated.
 
-### Two stylesheets, one build
+Old Chromium for Linux is `<number>/chrome-linux.zip` under `https://commondatastorage.googleapis.com/chromium-browser-snapshots/Linux_x64/`, with 782797 for 85 and 911494 for 94. Neither plays H.264, so the player stays without a picture.
 
-Flattening layers into `:not(#\#)` specificity padding roughly triples the raw CSS, so it is **not** shipped to everyone. Each built stylesheet gets a flattened twin, and only browsers that need it ever ask for one:
+## Dependencies
 
-| Piece | Where | What it does |
-|---|---|---|
-| Build | `build/legacy-css.ts`, from nitro's `compiled` hook | Writes `<name>.nolayers.css` beside every `_nuxt/**/*.css` using `@csstools/postcss-cascade-layers` |
-| Runtime | `legacyCssSwapScript` in `build/legacy-runtime.ts`, first inline head script | On engines without `CSSLayerBlockRule`, rewrites stylesheet hrefs to the twin |
-| Runtime | `app/plugins/vuetifyLayers.client.ts` → `flattenCssLayers` (`app/common/cssLayers.ts`) | Flattens `<style id="vuetify-theme-stylesheet">`, which has no twin to swap to |
-
-`app/config/cssLayers.ts` is the source of truth for both halves: `VUETIFY_LAYER_ORDER` (copied verbatim from `vuetify/lib/styles/generic/_layers.scss`) and `VUETIFY_LAYERS`, the flattened order whose index *is* the padding count.
-
-- **The flattening runs after the build, not in Vite's PostCSS chain.** `@csstools/postcss-cascade-layers` documents that it "assumes to process your complete CSS bundle"; Vite hands PostCSS one *source* file at a time. Running over the finished bundles means 5 files instead of hundreds. Nuxt still emits several bundles, so `VUETIFY_LAYER_ORDER` is prepended to each — a file with no layers of its own needs it too, or its unlayered rules lose the padding that keeps them above every layer.
-- **The swap script resolves hrefs before matching them.** The prerendered `<link>`s are root-relative, but Vite's preload helper assigns an absolute URL via `import.meta.resolve`, so a raw prefix test silently misses every lazily-loaded route chunk. A `MutationObserver` covers both those and the parser's own links.
-- **Vuetify's theme stylesheet is the one thing no build tool can reach** — the theme composable builds it as a string in the browser (`vuetify/lib/composables/theme.js`). It carries `:root { --v-theme-* }`, so losing it leaves the whole app uncoloured. The plugin no-ops where layers work: padding it there would rank it against the layered stylesheets it has to cooperate with.
-- **The twins only exist in a build.** `nuxt dev` serves layered CSS and no twins; the swap script exits immediately on any browser that supports layers, so this only matters if you point an old browser at the dev server. Test legacy behaviour against `pnpm build` output.
-- `test/unit/cssLayers.test.ts` runs the real flattener over a probe sheet and asserts each layer's padding index, and checks `VUETIFY_LAYER_ORDER` against the Vuetify file it was copied from — so a Vuetify release that adds a layer fails the suite instead of silently reordering the cascade. `test/unit/legacyCssSwap.test.ts` holds the ES5 swap script to the same href mapping the build used to name the files.
-
-### Gaps that do not line up with the layer cutoff
-
-`@layer` is Cr 99, but some things the app needs are newer — so Chromium 99–110 takes the *modern* path and still needs help. These ship to everyone:
-
-- **Dynamic viewport units** (Cr 108) — `postcss-viewport-unit-fallback`, declared in `nuxt.config.ts` under `postcss.plugins`. Not cosmetic: `.v-main { height: 100dvh }` sits under `html { overflow-y: hidden }`, so losing it leaves the page with no scroll container at all.
-- **`color-mix()`** (Cr 111) — only Vuetify's elevation tint. `app/assets/styles/main.css` neutralises `--v-elevation-overlay` behind `@supports not (color: color-mix(…))`; custom properties inherit, so setting it once on `:root` covers the per-component declarations that were dropped.
-- **ES2022/2023 methods** — `Object.hasOwn` (Cr 93, Vuetify's defaults merge), `Array.at` (Cr 92, vue-router), `findLast` (Cr 97, Vuetify's ripple), `toSorted`/`toReversed`/`toSpliced`/`with` (Cr 110). Supplied by `@teages/nuxt-legacy` → `@vitejs/plugin-legacy` as core-js `modernPolyfills` (~6 KB gzipped), in a chunk the entry loads first. `renderLegacyChunks` is off on purpose: the `nomodule` bundle would never run, since every browser in range supports ES modules and takes the modern chunks. The core-js modules are listed explicitly because `modernPolyfills: true` infers them from plugin-legacy's own modern baseline (~Cr 105) and would miss the ones Tizen 6.5/7 actually lack.
-
-### Diagnosing a device you do not have
-
-`?compat` (or `localStorage.compatDebug`) renders `common/CompatPanel.vue`: engine and Tizen version parsed from the UA, a red/green matrix of every feature the app depends on with the Chromium version each shipped in, the methods that had to be polyfilled, and any buffered errors. It is built from plain elements and scoped CSS on purpose — it has to stay readable on a browser that dropped every Vuetify stylesheet. `COMPAT_PROBE_SCRIPT` runs ahead of everything else so a failure that stops the app from mounting is still reported; it also takes the census of missing methods *before* the polyfills fill them in, since a later probe would report every engine as complete. Like `?castdebug`, the panel is diagnostics rather than product UI, and is deliberately untranslated; a TV has no clipboard, so it is sized to be photographed.
-
-## Patches
-
-`patches/plyr.patch` (pnpm `patchedDependencies`) removes `"type": "module"` from Plyr 3.8.4's `package.json` so its CommonJS build resolves correctly under Nuxt/Vite. Keep the single-`vue` invariant when touching deps: `@nuxt/test-utils` can pull a second `vue` copy alongside the app's, which splits Vuetify onto a different Vue runtime and breaks its directives (`v-intersect` → blank `v-img`s, dead swiper); run `pnpm dedupe` if that recurs.
+- **Keep one copy of `vue`**: `@nuxt/test-utils` can pull a second one alongside the app's, which splits Vuetify onto a different Vue runtime and breaks its directives (`v-intersect` → blank `v-img`s, dead swiper). Run `pnpm dedupe` if that happens.
+- `pnpm install` stops on a package with an install script that `allowBuilds` in `pnpm-workspace.yaml` does not name.
 
 ## Deployment
 
@@ -336,4 +313,3 @@ So: **keep staging-specific behavior in the workflow, never in a commit.** The m
 - **Do not rename the persisted store fields or the `'app'` persist key** (see State Management)
 - **Do not downgrade to Vue 2 / Vuetify 2** — this is a Vue 3 / Vuetify 4 project
 - **Do not add SSR** — the app is intentionally client-side only (`ssr: false`)
-- **Do not change one half of the layer flattening without the other** — the build-time twins, the runtime href swap and the theme-stylesheet plugin all rank against the same padding scale in `app/config/cssLayers.ts`. See Legacy browser support

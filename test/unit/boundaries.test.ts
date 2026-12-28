@@ -10,7 +10,6 @@ const allowed: Record<string, string[]> = {
   cast: [],
   player: ['cast'],
 };
-const exceptions = ['app/common/compat.ts uses CastWindow of cast'];
 
 const featureOf = (path: string) => /^app\/features\/([^/]+)/.exec(path)?.[1];
 
@@ -57,5 +56,5 @@ it('uses nothing of a feature that is off limits', () => {
         .map(feature => `${path} imports from ${feature}`),
     ];
   });
-  expect(crossings).toEqual(exceptions);
+  expect(crossings).toEqual([]);
 });

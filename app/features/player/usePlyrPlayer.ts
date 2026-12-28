@@ -1,10 +1,7 @@
 import type Plyr from 'plyr';
 import type { Ref } from 'vue';
 import type { Language, Video } from '~/common/types';
-import { useDisplay } from 'vuetify';
-
-// mdi script-text-outline — same icon as the transcript button
-const TRANSCRIPT_ICON_PATH = 'M15,20A1,1 0 0,0 16,19V4H8A1,1 0 0,0 7,5V16H5V5A3,3 0 0,1 8,2H19A3,3 0 0,1 22,5V6H20V5A1,1 0 0,0 19,4A1,1 0 0,0 18,5V9L18,19A3,3 0 0,1 15,22H5A3,3 0 0,1 2,19V18H13A2,2 0 0,0 15,20M9,6H14V8H9V6M9,10H14V12H9V10M9,14H14V16H9V14Z';
+import { mdiScriptTextOutline } from '@mdi/js';
 
 /**
  * The dialog's local player. One rule: while there is a host element and a
@@ -167,7 +164,7 @@ export function usePlyrPlayer(
     btn.setAttribute('aria-pressed', String(uiStore.transcriptPanel));
     btn.innerHTML
       = `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">`
-        + `<path fill="currentColor" d="${TRANSCRIPT_ICON_PATH}"/></svg>`
+        + `<path fill="currentColor" d="${mdiScriptTextOutline}"/></svg>`
         + '<span class="plyr__sr-only">Transcript</span>';
     btn.addEventListener('click', () => uiStore.setTranscriptPanel(!uiStore.transcriptPanel));
     const fullscreenBtn = player.elements.buttons.fullscreen;

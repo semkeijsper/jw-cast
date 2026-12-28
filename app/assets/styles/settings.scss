@@ -4,6 +4,32 @@
 // https://vuetifyjs.com/features/sass-variables/
 @forward 'vuetify/settings' with (
   $button-text-transform: uppercase,
+  $list-item-title-font-size: 0.8125rem,
+
+  // No colour classes, such as `bg-red` and `text-white`
+  $color-pack: false,
+
+  // Only `d-`, `ga-` and `justify-` have variants per screen size, such as
+  // `d-sm-flex`. The groups that are `false` have no classes at all.
+  $utilities: (
+    'float': false, 'float:rtl': false, 'float:ltr': false, 'height': false, 'width': false,
+    'flex': false, 'order': false, 'gap-row': false, 'gap-column': false,
+    'justify-items': false, 'align-content': false, 'align-self': false,
+    'margin-start': false, 'margin-end': false, 'padding-start': false, 'padding-end': false,
+    'negative-margin': false, 'negative-margin-x': false, 'negative-margin-y': false,
+    'negative-margin-top': false, 'negative-margin-right': false, 'negative-margin-bottom': false,
+    'negative-margin-left': false, 'negative-margin-start': false, 'negative-margin-end': false,
+    'margin': (responsive: false), 'margin-x': (responsive: false), 'margin-y': (responsive: false),
+    'margin-top': (responsive: false), 'margin-right': (responsive: false),
+    'margin-bottom': (responsive: false), 'margin-left': (responsive: false),
+    'padding': (responsive: false), 'padding-x': (responsive: false), 'padding-y': (responsive: false),
+    'padding-top': (responsive: false), 'padding-right': (responsive: false),
+    'padding-bottom': (responsive: false), 'padding-left': (responsive: false),
+    'flex-direction': (responsive: false), 'flex-grow': (responsive: false),
+    'flex-shrink': (responsive: false), 'flex-wrap': (responsive: false),
+    'align-items': (responsive: false), 'text-align': (responsive: false),
+    'typography': (responsive: false),
+  ),
 
   // Vuetify 4 switched to Material 3 window classes (md 840 / lg 1145 / xl 1545),
   // which makes a 1920px desktop hit the xl="8" columns and shrink the whole
