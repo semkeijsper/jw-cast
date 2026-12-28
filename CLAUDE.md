@@ -474,11 +474,11 @@ Needs the remote once: `git remote add staging https://github.com/semkeijsper/jw
 
 ```bash
 git fetch origin feature/nuxt-4-migration && git checkout --detach FETCH_HEAD &&   # the newest trunk
-pnpm lint && pnpm test && pnpm build && pnpm test:e2e &&
+pnpm lint && pnpm test && pnpm build && E2E_BROWSER_CHANNEL=chrome pnpm test:e2e &&
 git push staging HEAD:master
 ```
 
-This push has no `--force` on purpose. When git refuses it, staging serves work that is not in the trunk yet, or somebody deployed something newer: get that work merged, or start again from the newest trunk. `pnpm deploy:staging` does force and takes such work offline, so use it only to try out a branch that already contains what staging serves.
+This push has no `--force` on purpose. When git refuses it, staging serves work that is not in the trunk yet, or somebody deployed something newer: get that work merged, or start again from the newest trunk. Only when that work is certainly abandoned, replace it with `git push staging HEAD:master --force-with-lease=master:<abandoned commit>`. `pnpm deploy:staging` always forces and takes such work offline, so use it only to try out a branch that already contains what staging serves.
 
 Never put `[skip ci]` in a commit or merge message. Staging receives the same commits, so its deploy would be skipped too.
 
