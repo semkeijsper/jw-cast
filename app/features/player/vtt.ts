@@ -17,5 +17,7 @@ export function parseVtt(raw: string): Cue[] {
       cues.push({ start: Number(start.toFixed(3)), text });
     }
   }
+  // Some files have a block out of order
+  cues.sort((a, b) => a.start - b.start);
   return cues;
 }

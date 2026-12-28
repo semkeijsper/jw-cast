@@ -36,25 +36,27 @@
       v-else
       ref="list"
       class="cue-list flex-grow-1"
-      @focusin="following = false"
+      @keyup.down.tab.up="following = false"
+      @pointerdown.self="following = false"
       @touchmove="following = false"
       @wheel="following = false"
     >
       <!-- Not a <button>, which would keep its text from being selected -->
       <div
-        v-for="cue in shownCues"
-        :key="cue.start"
+        v-for="(cue, index) in shownCues"
+        :key="index"
         v-memo="[cue, matcher, cue === activeCue]"
         class="cue d-flex"
         :class="{ 'cue--active': cue === activeCue }"
         role="button"
         tabindex="0"
-        @click="onSelectCue(cue)"
+        @click="isSelecting() || onSelectCue(cue)"
         @keydown.enter.space.prevent="onSelectCue(cue)"
       >
-        <span class="cue-time">{{ formatTime(cue.start) }}</span>
+        <!-- A click here leaves selected words as they are -->
+        <span class="cue-time" @click.stop="onSelectCue(cue)">{{ formatTime(cue.start) }}</span>
 
-        <span>
+        <span class="flex-grow-1" dir="auto">
           <template v-for="(part, i) in matcher ? cue.text.split(matcher) : [cue.text]" :key="i">
             <mark v-if="i % 2">{{ part }}</mark>
             <template v-else>{{ part }}</template>
@@ -72,7 +74,7 @@
         :icon="mdiCrosshairsGps"
         size="small"
         variant="elevated"
-        @click="following = true"
+        @click="follow"
       />
     </v-fade-transition>
   </div>
@@ -105,7 +107,10 @@ const activeCue = computed(() => cues.value.findLast(cue => cue.start <= props.c
 const query = ref<string | null>('');
 // Its group makes split() keep the matches, at the odd indexes
 const matcher = computed(() => {
-  const text = query.value?.trim().replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+  const text = query.value?.trim()
+    .replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)
+    // A keyboard has the first, and most subtitles the second
+    .replace(/['’]/g, '[\'’]');
   return text ? new RegExp(`(${text})`, 'i') : null;
 });
 const shownCues = computed(() => cues.value.filter(cue => !matcher.value || matcher.value.test(cue.text)));
@@ -116,9 +121,24 @@ const expanded = ref(false);
 // The list keeps the cue that plays in the middle, until somebody scrolls it
 const following = ref(true);
 const list = useTemplateRef('list');
+function follow() {
+  getSelection()?.removeAllRanges();
+  following.value = true;
+}
+
+/** Words in the list are selected, to copy them */
+function isSelecting() {
+  const selection = getSelection();
+  return selection?.type === 'Range' && list.value!.contains(selection.anchorNode);
+}
+
 watch([activeCue, following, matcher, expanded], () => {
   const cue = list.value?.querySelector<HTMLElement>('.cue--active');
   if (!cue || !following.value || matcher.value) {
+    return;
+  }
+  if (isSelecting()) {
+    following.value = false;
     return;
   }
   const { clientHeight, scrollTop } = list.value!;
@@ -132,7 +152,7 @@ watch(cues, () => {
 });
 
 function onSelectCue(cue: Cue) {
-  following.value = true;
+  follow();
   query.value = '';
   emit('seek', cue.start);
 }

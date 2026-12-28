@@ -167,6 +167,14 @@ describe('video player', async() => {
     expect((await playerState(page)).captionsActive).toBe(true);
   });
 
+  it('listens to the keyboard after a click on the picture', async() => {
+    await startPlayback(page);
+    await page.locator('.plyr__video-wrapper').click();
+    expect((await playerState(page)).paused).toBe(true);
+    await page.keyboard.press('k');
+    expect((await playerState(page)).paused).toBe(false);
+  });
+
   it('shows the transcript beside the video, and plays a line that is picked', async() => {
     await page.getByRole('button', { name: transcriptName }).last().click();
     const line = page.locator('.cue').nth(20);
@@ -193,11 +201,33 @@ describe('video player', async() => {
     expect((await playerState(page)).currentTime).toBeCloseTo(minutes! * 60 + seconds!, -1);
   });
 
+  it('leaves the transcript where it is while words are selected, and jumps from a time', async() => {
+    const line = page.locator('.cue').nth(21);
+    const words = (await line.locator('> span').last().boundingBox())!;
+    await page.mouse.move(words.x + 20, words.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(words.x + 80, words.y + 10, { steps: 5 });
+    const selected = await page.evaluate(() => String(getSelection()));
+    expect(selected).not.toBe('');
+
+    await seek(200);
+    await page.locator('.resume-btn').waitFor();
+    expect((await line.locator('> span').last().boundingBox())!.y).toBe(words.y);
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection()))).toBe(selected);
+    expect((await playerState(page)).currentTime).toBeGreaterThan(199);
+
+    await line.locator('.cue-time').click();
+    await page.locator('.resume-btn').waitFor({ state: 'detached' });
+    expect((await playerState(page)).currentTime).toBeLessThan(199);
+  });
+
   it('fills the screen with the video and the transcript, and Escape ends only that', async() => {
     await enterFullscreen();
     const { video, panel, screen } = await sizes();
     expect(video).toEqual([screen[0] - panel[0], screen[1]]);
     expect(panel[1]).toBe(screen[1]);
+    expect(await page.locator('.plyr__captions').evaluate(captions => getComputedStyle(captions).fontSize)).toBe('36px');
 
     // The only transcript button in sight
     await clickPlyrControl(page, '.plyr__control--transcript');
@@ -241,6 +271,16 @@ describe('video player', async() => {
     const after = await playerState(page);
     expect(after.currentTime).toBeGreaterThan(before.currentTime - 1);
     expect(after.currentTime).toBeLessThan(before.currentTime + 3);
+  });
+
+  it('remembers in the next visit that captions are off', async() => {
+    await clickPlyrControl(page, CAPTIONS_BUTTON);
+    await page.reload();
+    await startPlayback(page);
+    expect((await playerState(page)).captionsActive).toBe(false);
+
+    await clickPlyrControl(page, CAPTIONS_BUTTON);
+    expect((await playerState(page)).captionsActive).toBe(true);
   });
 
   it('shows the transcript under the video on a phone, above the cast bar', async() => {

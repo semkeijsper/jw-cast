@@ -47,7 +47,13 @@ export async function fetchVideo(code: string, lank: string): Promise<Video | nu
   return videos.get(key)!;
 }
 
-/** Best quality first. Without 144p, which is only there for a slow connection */
+/**
+ * Best quality first. Without 144p, which is only there for a slow connection,
+ * and without the copies with English subtitles in the picture (`_s-SWB`) or a
+ * voice that describes it (`_s-Vad`), unless jw.org has nothing else
+ */
 export function downloadableFiles(video: Video): MediaFile[] {
-  return video.files.filter(file => file.label !== '144p').toReversed();
+  const files = video.files.filter(file => file.label !== '144p').toReversed();
+  const clean = files.filter(file => !file.progressiveDownloadURL.includes('_s-'));
+  return clean.length > 0 ? clean : files;
 }

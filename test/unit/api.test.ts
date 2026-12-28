@@ -2,9 +2,14 @@ import type { MediaFile, Video } from '~/common/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { downloadableFiles, fetchCategory, fetchVideo } from '~/common/api';
 
-it('lists the best file first, and leaves out 144p', () => {
-  const files = ['144p', '480p', '1080p'].map(label => ({ label } as MediaFile));
-  expect(downloadableFiles({ files } as Video).map(file => file.label)).toEqual(['1080p', '480p']);
+it.each([
+  ['the best file first, without 144p', ['r144P', 'r480P', 'r1080P'], ['r1080P', 'r480P']],
+  ['no copy with subtitles in the picture', ['r720P', 's-SWB_r720P', 'r480P', 's-Vad_r480P'], ['r480P', 'r720P']],
+  ['such a copy when there is nothing else', ['s-SWB_r480P', 's-SWB_r720P'], ['s-SWB_r720P', 's-SWB_r480P']],
+])('lists %s', (_, names, listed) => {
+  const files = names.map(name => ({ label: `${name.match(/\d+/)}p`, progressiveDownloadURL: `jwb_E_${name}.mp4` } as MediaFile));
+  expect(downloadableFiles({ files } as Video).map(file => file.progressiveDownloadURL))
+    .toEqual(listed.map(name => `jwb_E_${name}.mp4`));
 });
 
 describe('requests to jw.org', () => {

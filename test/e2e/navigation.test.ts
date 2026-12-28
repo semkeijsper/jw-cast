@@ -50,11 +50,13 @@ describe('the address', async() => {
     await card().focus();
     await page.keyboard.press('Enter');
     await opened();
+    await page.waitForFunction(() => document.querySelector('.v-dialog')!.contains(document.activeElement));
 
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await closed();
     expect(path()).toBe(`/${SITE_LOCALE}`);
+    expect(await card().evaluate(card => card === document.activeElement)).toBe(true);
   });
 
   it('keeps the video open when Escape ends a search for a language', async() => {

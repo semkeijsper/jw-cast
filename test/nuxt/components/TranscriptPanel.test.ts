@@ -90,6 +90,15 @@ describe('TranscriptPanel', () => {
     expect(wrapper.findAll('.cue')).toHaveLength(2);
   });
 
+  it('takes both apostrophes for the same', async() => {
+    fetchMock.mockResolvedValue(VTT.replace('alpha', 'don’t').replace('beta', 'don\'t'));
+    wrapper = await mountPanel(0);
+    for (const text of ['don\'t', 'don’t']) {
+      await wrapper.findComponent({ name: 'VTextField' }).setValue(text);
+      expect(wrapper.findAll('mark').map(mark => mark.text())).toEqual(['don’t', 'don\'t']);
+    }
+  });
+
   it('ends the search with Escape, and only then lets it through', async() => {
     wrapper = await mountPanel(0);
     await wrapper.findComponent({ name: 'VTextField' }).setValue('alpha');
@@ -103,12 +112,16 @@ describe('TranscriptPanel', () => {
     expect(escape).toHaveBeenCalledOnce();
   });
 
-  it('follows the video until somebody scrolls, and again after the button', async() => {
+  it.each([
+    ['the wheel', 'wheel', {}],
+    ['the scroll bar', 'pointerdown', {}],
+    ['the arrow keys', 'keyup', { key: 'ArrowDown' }],
+  ])('follows the video until somebody scrolls with %s, and again after the button', async(_, event, options) => {
     const scrollTo = vi.spyOn(Element.prototype, 'scrollTo').mockImplementation(() => {});
     wrapper = await mountPanel(0);
     expect(scrollTo).toHaveBeenCalledTimes(1);
 
-    await wrapper.find('.cue-list').trigger('wheel');
+    await wrapper.find('.cue-list').trigger(event, options);
     await wrapper.setProps({ currentTime: 3 });
     expect(scrollTo).toHaveBeenCalledTimes(1);
 
