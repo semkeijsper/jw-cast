@@ -25,6 +25,8 @@ vi.mock('~/common/api', async original => ({
 const { element } = vi.hoisted(() => ({ element: { paused: true, currentTime: 0 } }));
 vi.mock('~/features/player/VideoPlayer.vue', () => ({
   default: defineComponent({
+    name: 'VideoPlayer',
+    emits: ['error'],
     setup(_, { expose }) {
       expose({ video: element });
       return () => h('div', { class: 'video-player' });
@@ -103,6 +105,26 @@ describe('with a TV connected', () => {
     await open('vid-A');
     expect(playButton()).toBeTruthy();
   });
+});
+
+it('offers to try again when the video stops with an error, or to play it on the TV', async() => {
+  await open('vid-A');
+  wrapper.findComponent({ name: 'VideoPlayer' }).vm.$emit('error');
+  await nextTick();
+  expect(plays()).toBe(false);
+  const retry = () => dialog().querySelector<HTMLElement>('.player-overlay .v-alert button');
+  expect(retry()).toBeTruthy();
+
+  tv.isConnected.value = true;
+  await nextTick();
+  expect(retry()).toBeNull();
+  expect(playButton()).toBeTruthy();
+
+  tv.isConnected.value = false;
+  await nextTick();
+  retry()!.click();
+  await nextTick();
+  expect(plays()).toBe(true);
 });
 
 it('shows no play button for the TV while it closes', async() => {

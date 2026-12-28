@@ -1,10 +1,12 @@
 <template>
   <v-dialog
+    :aria-label="video?.title"
     :close-on-back="false"
     :fullscreen="smAndDown || fullscreen"
     :max-width="transcriptShown ? 1240 : 900"
     :model-value="open"
     transition="dialog-bottom-transition"
+    @after-leave="opener?.focus({ preventScroll: true })"
     @update:model-value="close"
   >
     <v-card
@@ -29,7 +31,7 @@
       <div class="player-row">
         <v-responsive :aspect-ratio="16 / 9" class="player-frame">
           <LazyVideoPlayer
-            v-if="open && videoMedia && !onTv"
+            v-if="open && videoMedia && !onTv && videoMedia.guid !== brokenGuid"
             :key="videoMedia.guid"
             ref="player"
             v-model:fullscreen="fullscreen"
@@ -40,11 +42,12 @@
             :poster="poster"
             :subtitle-language="subtitleLanguage"
             :subtitle-url="subtitleUrl"
+            @error="brokenGuid = videoMedia.guid"
           />
 
           <v-img v-else cover height="100%" :src="poster">
             <div v-if="open" class="player-overlay d-flex flex-column align-center justify-center pa-4">
-              <LoadFailed v-if="!videoMedia && failed" class="load-failed" @retry="retry" />
+              <LoadFailed v-if="videoMedia ? !onTv : failed" class="load-failed" @retry="onRetry" />
 
               <v-progress-circular v-else-if="!videoMedia || cast?.loading" indeterminate size="48" />
 
@@ -125,7 +128,7 @@
           <v-btn
             v-if="!isSideways"
             :color="subtitleUrl ? 'primary' : undefined"
-            :disabled="!subtitleUrl"
+            :disabled="!subtitleUrl && !transcript"
             :loading="subtitleLoading"
             :prepend-icon="transcript ? mdiArrowLeft : mdiScriptTextOutline"
             :variant="transcript ? 'outlined' : 'elevated'"
@@ -177,8 +180,15 @@ const player = useTemplateRef('player');
 const fullscreen = ref(false);
 const transcript = ref(false);
 // A phone on its side has room for the video alone
-const isSideways = computed(() => smAndDown.value && width.value > height.value);
+const isSideways = computed(() => smAndDown.value && width.value > height.value && height.value < 500);
 const transcriptShown = computed(() => transcript.value && !isSideways.value);
+
+/** The file set that stopped with an error */
+const brokenGuid = ref('');
+function onRetry() {
+  brokenGuid.value = '';
+  retry();
+}
 
 const open = computed(() => !!route.params.videoId);
 let closing = false;
@@ -196,9 +206,15 @@ function close() {
     router.replace(`/${languageStore.siteLanguage}`);
   }
 }
-watch(open, () => {
+// Vuetify gives the focus back only to a button of the dialog itself
+const opener = shallowRef<HTMLElement | null>(null);
+watch(open, isOpen => {
   closing = false;
   transcript.value = false;
+  brokenGuid.value = '';
+  if (isOpen) {
+    opener.value = document.activeElement as HTMLElement | null;
+  }
 });
 
 const notFound = ref(false);

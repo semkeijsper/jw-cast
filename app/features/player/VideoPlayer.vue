@@ -6,6 +6,7 @@
       crossorigin="anonymous"
       playsinline
       :poster="poster"
+      @error="emit('error')"
       @timeupdate="onTimeUpdate"
     >
       <!-- Best quality first, so the browser starts on the file that Plyr settles on -->
@@ -56,6 +57,12 @@ import type { TextKey } from '~/config/locales';
 import { mdiScriptTextOutline } from '@mdi/js';
 import Plyr from 'plyr';
 
+/** What the types of Plyr leave out. `active` is what the visitor chose, also while there is nothing to show */
+interface PlyrState {
+  captions: { active: boolean; language: string; currentTrack: number };
+  storage: { get: (key: string) => unknown };
+}
+
 /**
  * Plays one file set from `playback.position`. Another audio language is
  * another set, so give it a `key`; other subtitles only change the <track>.
@@ -69,6 +76,7 @@ const props = defineProps<{
   subtitleUrl: string | null;
 }>();
 
+const emit = defineEmits<{ error: [] }>();
 const transcript = defineModel<boolean>('transcript', { required: true });
 const fullscreen = defineModel<boolean>('fullscreen', { required: true });
 
@@ -78,7 +86,7 @@ const { smAndDown, width, height } = useDisplay();
 
 const video = useTemplateRef('video');
 const controls = shallowRef<HTMLElement | null>(null);
-let player: Plyr | undefined;
+let player: Plyr & PlyrState | undefined;
 // Plyr takes its container once, so a tablet that is turned keeps what it has
 const withTranscript = !smAndDown.value;
 
@@ -91,15 +99,10 @@ function onTimeUpdate() {
   }
 }
 
-/** Plyr's own state: `active` is what the visitor chose, also while there is nothing to show */
-function captions() {
-  return (player as unknown as { captions: { active: boolean; language: string; currentTrack: number } }).captions;
-}
-
 // Plyr looks for the language again when a track is added, but it misses a
 // <track> that changed. Its public setter would switch captions on
 function selectSubtitles() {
-  Object.assign(captions(), { language: props.subtitleLanguage?.locale ?? '', currentTrack: -1 });
+  Object.assign(player!.captions, { language: props.subtitleLanguage?.locale ?? '', currentTrack: -1 });
   video.value!.textTracks.dispatchEvent(new Event('addtrack'));
 }
 
@@ -138,7 +141,7 @@ onMounted(() => {
       'captions', 'settings', 'pip', 'airplay', 'fullscreen',
     ],
     quality: { default: 1080, options: [1080, 720, 480, 360, 240] },
-    captions: { active: captionsOn, update: true },
+    captions: { active: true, update: true },
     // Plyr has English for a text that is not in yet
     i18n: Object.fromEntries(Object.entries(plyrTexts)
       .map(([name, key]) => [name, languageStore.t(key)])
@@ -147,7 +150,11 @@ onMounted(() => {
     speed: { selected: 1, options: [0.75, 1, 1.25, 1.5] },
     // The whole row, so that the transcript stays in sight
     ...(withTranscript ? { fullscreen: { container: '.player-row' } } : {}),
-  });
+  }) as Plyr & PlyrState;
+  // Plyr saves that captions were switched off, and does not read it back
+  player.captions.active = player.storage.get('captions') !== false;
+  // So that a click on the picture gives it the focus, and with that the keyboard
+  player.elements.container!.tabIndex = -1;
   player.on('enterfullscreen', () => {
     fullscreen.value = true;
   });
@@ -164,7 +171,9 @@ onMounted(() => {
 watch(() => props.subtitleUrl, selectSubtitles, { flush: 'post' });
 
 onBeforeUnmount(() => {
-  captionsOn = captions().active;
+  if (player!.pip) {
+    player!.pip = false;
+  }
   if (fullscreen.value) {
     player!.fullscreen.exit();
     fullscreen.value = false;
@@ -188,11 +197,6 @@ watch(() => width.value > height.value, landscape => {
 });
 </script>
 
-<script lang="ts">
-// Outlives the player, so that captions stay off in the next one
-let captionsOn = true;
-</script>
-
 <style>
 .video-player {
   --fit: cover;
@@ -211,6 +215,12 @@ let captionsOn = true;
 }
 .video-player .plyr__poster {
   background-size: var(--fit);
+}
+/* Plyr does this only when it fills the screen by itself, without the transcript */
+@media (min-width: 1024px) {
+  .video-player--fullscreen .plyr__captions {
+    font-size: var(--plyr-font-size-xlarge);
+  }
 }
 .plyr__control--transcript[aria-pressed='true'] {
   background: var(--plyr-color-main, #00b3ff);

@@ -36,25 +36,26 @@
       v-else
       ref="list"
       class="cue-list flex-grow-1"
-      @focusin="following = false"
+      @keyup.down.tab.up="following = false"
+      @pointerdown.self="following = false"
       @touchmove="following = false"
       @wheel="following = false"
     >
       <!-- Not a <button>, which would keep its text from being selected -->
       <div
-        v-for="cue in shownCues"
-        :key="cue.start"
+        v-for="(cue, index) in shownCues"
+        :key="index"
         v-memo="[cue, matcher, cue === activeCue]"
         class="cue d-flex"
         :class="{ 'cue--active': cue === activeCue }"
         role="button"
         tabindex="0"
-        @click="onSelectCue(cue)"
+        @click="onClickCue(cue)"
         @keydown.enter.space.prevent="onSelectCue(cue)"
       >
         <span class="cue-time">{{ formatTime(cue.start) }}</span>
 
-        <span>
+        <span class="flex-grow-1" dir="auto">
           <template v-for="(part, i) in matcher ? cue.text.split(matcher) : [cue.text]" :key="i">
             <mark v-if="i % 2">{{ part }}</mark>
             <template v-else>{{ part }}</template>
@@ -105,7 +106,10 @@ const activeCue = computed(() => cues.value.findLast(cue => cue.start <= props.c
 const query = ref<string | null>('');
 // Its group makes split() keep the matches, at the odd indexes
 const matcher = computed(() => {
-  const text = query.value?.trim().replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+  const text = query.value?.trim()
+    .replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)
+    // A keyboard has the first, and most subtitles the second
+    .replace(/['’]/g, '[\'’]');
   return text ? new RegExp(`(${text})`, 'i') : null;
 });
 const shownCues = computed(() => cues.value.filter(cue => !matcher.value || matcher.value.test(cue.text)));
@@ -135,6 +139,13 @@ function onSelectCue(cue: Cue) {
   following.value = true;
   query.value = '';
   emit('seek', cue.start);
+}
+
+function onClickCue(cue: Cue) {
+  // Words that were just selected, to copy them
+  if (getSelection()?.type !== 'Range') {
+    onSelectCue(cue);
+  }
 }
 
 const copied = ref(false);

@@ -173,7 +173,7 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 
 - **`VideoPlayer.vue`** plays one file set from `playback.position`. Its `key` is the guid of the media, so another audio language gives a new player.
 - **A subtitle switch never reloads the video.** Only the `src` of the `<track>` changes, which the browser suite guards. Plyr misses that change, so `selectSubtitles()` tells it; Plyr's public setter would switch captions on.
-- **Captions that were switched off stay off** in the next player, until the page is reloaded.
+- **Captions that were switched off stay off**, also in the next visit. Plyr saves that but does not read it back, so `VideoPlayer` does.
 - **Phone:** turning it on its side fills the screen, if there was a tap just before (browsers demand one), and turning it back ends that. The transcript comes under the video there, and expands over the whole dialog to read along while casting. `--cast-bar` in `VideoDialog` is the height that `CastBar` covers.
 - **`useMediaItems()`** fetches the video in the URL separately in the site language (title), the audio language (files) and the subtitle language. A language that the video lacks is replaced for that video only, and the saved choice stays.
 

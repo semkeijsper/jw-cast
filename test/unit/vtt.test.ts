@@ -27,3 +27,8 @@ it('skips comments and cues without text', () => {
   const raw = 'WEBVTT\n\nNOTE a comment\n\n00:00.000 --> 00:01.000\n<b></b>\n\n00:01.000 --> 00:02.000\nkept';
   expect(parseVtt(raw)).toEqual([{ start: 1, text: 'kept' }]);
 });
+
+it('puts a block that is out of order in its place', () => {
+  const raw = '00:09.000 --> 00:10.000\nlast\n\n00:01.000 --> 00:02.000\nfirst';
+  expect(parseVtt(raw).map(cue => cue.text)).toEqual(['first', 'last']);
+});
