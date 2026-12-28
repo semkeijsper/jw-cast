@@ -90,6 +90,8 @@ const { smAndDown, width, height } = useDisplay();
 const video = useTemplateRef('video');
 const controls = shallowRef<HTMLElement | null>(null);
 let player: Plyr & PlyrState | undefined;
+// The player of the last audio language still plays when this one replaces it
+const autoplay = playing.value;
 // Plyr takes its container once, so a tablet that is turned keeps what it has
 const withTranscript = !smAndDown.value;
 
@@ -148,6 +150,7 @@ onMounted(() => {
       ...(withTranscript ? ['volume'] : []),
       'captions', 'settings', 'pip', 'airplay', 'fullscreen',
     ],
+    autoplay,
     quality: { default: 1080, options: [1080, 720, 480, 360, 240] },
     captions: { active: true, update: true },
     // Plyr has English for a text that is not in yet
@@ -212,22 +215,12 @@ watch(() => width.value > height.value, landscape => {
 
 <style>
 .video-player {
-  --fit: cover;
   height: 100%;
-}
-.video-player--fullscreen {
-  --fit: contain;
 }
 .video-player .plyr {
   height: 100%;
   --plyr-font-size-xlarge: 36px;
   --plyr-font-size-large: 22px;
-}
-.video-player video {
-  object-fit: var(--fit);
-}
-.video-player .plyr__poster {
-  background-size: var(--fit);
 }
 /* Plyr does this only when it fills the screen by itself, without the transcript */
 @media (min-width: 1024px) {

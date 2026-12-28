@@ -172,7 +172,8 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 
 `features/player/VideoDialog.vue` has one 16:9 frame. It holds the player, or else the poster with what goes on instead: loading, a failure with a retry, or the TV.
 
-- **`VideoPlayer.vue`** plays one file set from `playback.position`. Its `key` is the guid of the media, so another audio language gives a new player.
+- **`VideoPlayer.vue`** plays one file set from `playback.position`. Its `key` is the guid of the media, so another audio language gives a new player, which plays on if the last one played.
+- **In a low window the video shrinks**, so that the language fields below it stay in sight. Below 500 pixels it fits under the title, and the fields scroll.
 - **A subtitle switch never reloads the video.** Only the `src` of the `<track>` changes, which the browser suite guards. Plyr misses that change, so `selectSubtitles()` tells it; Plyr's public setter would switch captions on.
 - **Captions that were switched off stay off**, also in the next visit. Plyr saves that but does not read it back, so `VideoPlayer` does.
 - **Phone:** turning it on its side fills the screen, if there was a tap just before (browsers demand one), and turning it back ends that. The transcript comes under the video there, and expands over the whole dialog to read along while casting.

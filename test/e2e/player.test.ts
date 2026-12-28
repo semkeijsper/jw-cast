@@ -111,6 +111,7 @@ describe('video player', async() => {
   it('drops the track for a language that has no subtitles, still without reloading', async() => {
     await pickLanguage(page, names.lblSubtitles!, noSubtitleLanguage);
     await waitForSubtitleTrack(page, null);
+    await page.getByText(names.MsgNoContent!).waitFor();
 
     const after = await playerState(page);
     expect(after.sameMedia).toBe(true);
@@ -161,9 +162,13 @@ describe('video player', async() => {
     expect(after.currentTime).toBeGreaterThan(before.currentTime - 1);
     expect(after.currentTime).toBeLessThan(before.currentTime + 5);
     expect(after.captionsActive).toBe(false);
+    await page.waitForFunction(() => !document.querySelector<HTMLVideoElement>('.plyr video')!.paused);
 
     await clickPlyrControl(page, CAPTIONS_BUTTON);
+    await page.evaluate(() => document.querySelector<HTMLVideoElement>('.plyr video')!.pause());
     await switchAudio('es');
+    await page.waitForTimeout(500);
+    expect((await playerState(page)).paused).toBe(true);
     expect((await playerState(page)).captionsActive).toBe(true);
   });
 
@@ -306,6 +311,21 @@ describe('video player', async() => {
     await page.getByRole('button', { name: names.btnEnableFullScreen, exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.transcript-panel')!.getBoundingClientRect().top === 0);
     await lastLineShows();
+  });
+
+  it('shows the whole video in a low window', async() => {
+    const bottom = async(selector: string) => {
+      const { y, height } = (await page.locator(selector).boundingBox())!;
+      return y + height;
+    };
+    await page.close();
+    page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`, { viewport: { width: 844, height: 390 } });
+    await page.waitForSelector('.plyr video');
+    expect(await bottom('.plyr video')).toBeLessThanOrEqual(390);
+
+    await page.setViewportSize({ width: 1366, height: 650 });
+    expect(await bottom('.v-dialog .v-card-actions')).toBeLessThanOrEqual(650);
+    expect((await page.locator('.plyr video').boundingBox())!.height).toBeGreaterThan(350);
   });
 
   it('offers no transcript in fullscreen on a tablet that was turned after the video opened', async() => {

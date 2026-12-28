@@ -46,7 +46,7 @@
             @error="brokenGuid = videoMedia.guid"
           />
 
-          <v-img v-else cover height="100%" :src="poster">
+          <v-img v-else height="100%" :src="poster">
             <div v-if="open" class="player-overlay d-flex flex-column align-center justify-center pa-4">
               <LoadFailed v-if="videoMedia ? !onTv : failed" class="load-failed" @retry="onRetry" />
 
@@ -246,13 +246,26 @@ function onSeek(seconds: number) {
 .dialog-title {
   user-select: none;
 }
+/* In a low window the video is smaller, so that the fields below it stay in sight */
 .player-row {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 .player-frame {
-  flex-grow: 0;
+  flex: 0 1 auto;
+  min-height: 0;
   background: #000;
+}
+/* There it would be too small, so the fields scroll and the video fits under the title */
+@media (max-height: 500px) {
+  .player-row {
+    flex-shrink: 0;
+    max-height: calc(100vh - 96px);
+  }
+  .v-dialog--fullscreen .player-row {
+    max-height: calc(100vh - 48px);
+  }
 }
 .player-overlay {
   height: 100%;
