@@ -23,6 +23,8 @@ export interface Video {
   languageAgnosticNaturalKey: string;
   primaryCategory: string;
   title: string;
+  /** Mostly empty */
+  description: string;
   durationFormattedHHMM: string;
   files: MediaFile[];
   images: {

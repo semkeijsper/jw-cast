@@ -6,7 +6,7 @@
     :max-width="transcriptShown ? 1240 : 900"
     :model-value="open"
     transition="dialog-bottom-transition"
-    @after-leave="opener?.focus({ preventScroll: true })"
+    @after-leave="focusOpener"
     @update:model-value="close"
   >
     <v-card
@@ -150,8 +150,6 @@ import { mdiArrowLeft, mdiCastConnected, mdiClose, mdiPlay, mdiScriptTextOutline
 
 const languageStore = useLanguageStore();
 const playback = usePlaybackStore();
-const route = useRoute();
-const router = useRouter();
 const { xs, smAndDown, width, height } = useDisplay();
 const { castDeviceName, isConnected, castMedia, seekTo: castSeekTo } = useCast();
 const {
@@ -192,39 +190,19 @@ function onRetry() {
   retry();
 }
 
-const open = computed(() => !!route.params.videoId);
-let closing = false;
+const { open, close: closeVideo, focusOpener, notFound } = useOpenVideo(
+  () => `/${languageStore.siteLanguage}`,
+  () => isMissing.value,
+);
 function close() {
-  // Going back takes a moment, in which a second Escape would leave the catalog
-  // too. In fullscreen Escape only ends that
-  if (closing || fullscreen.value) {
-    return;
-  }
-  closing = true;
-  if (history.state.back) {
-    router.back();
-  }
-  else {
-    router.replace(`/${languageStore.siteLanguage}`);
+  // In fullscreen Escape only ends that
+  if (!fullscreen.value) {
+    closeVideo();
   }
 }
-// Vuetify gives the focus back only to a button of the dialog itself
-const opener = shallowRef<HTMLElement | null>(null);
-watch(open, isOpen => {
-  closing = false;
+watch(open, () => {
   transcript.value = false;
   brokenGuid.value = '';
-  if (isOpen) {
-    opener.value = document.activeElement as HTMLElement | null;
-  }
-});
-
-const notFound = ref(false);
-watch(() => open.value && isMissing.value, missing => {
-  if (missing) {
-    notFound.value = true;
-    close();
-  }
 });
 
 // The TV may play another video than the one shown here

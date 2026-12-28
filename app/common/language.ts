@@ -54,6 +54,8 @@ export const useLanguageStore = defineStore('language', () => {
   // Safari drops a cookie a week after it was written, so each visit writes them again
   triggerRef(videoLanguage);
   triggerRef(subtitleLanguage);
+  const preferredAudio = computed(() => videoLanguage.value ?? 'en');
+  const preferredSubtitles = computed(() => subtitleLanguage.value ?? siteLanguage.value);
 
   function findLanguage(locale: string) {
     return languages.value.find(l => l.locale === locale);
@@ -76,6 +78,8 @@ export const useLanguageStore = defineStore('language', () => {
     retry,
     videoLanguage,
     subtitleLanguage,
+    preferredAudio,
+    preferredSubtitles,
     findLanguage,
     t,
   };

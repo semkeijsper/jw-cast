@@ -6,7 +6,7 @@ describe('the texts', () => {
   it('are all used', () => {
     // The first two are no texts, and build/page-head.ts uses the last
     const others = new Set(['code', 'name', 'description']);
-    const source = globSync('app/{common,features,pages}/**/*.{ts,vue}').map(file => readFileSync(file, 'utf8')).join('\n');
+    const source = globSync('app/{app.vue,{common,features,pages}/**/*.{ts,vue}}').map(file => readFileSync(file, 'utf8')).join('\n');
     expect(Object.keys(locales.en).filter(key => !others.has(key) && !source.includes(`'${key}'`))).toEqual([]);
   });
 
