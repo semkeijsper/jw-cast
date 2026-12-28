@@ -34,7 +34,9 @@
       <v-progress-circular color="primary" indeterminate />
     </div>
 
-    <LoadFailed v-else-if="error" class="flex-grow-0 ma-4" @retry="refresh()" />
+    <div v-else-if="error" class="pa-4">
+      <LoadFailed @retry="refresh()" />
+    </div>
 
     <div
       v-else-if="cues.length === 0"
