@@ -207,8 +207,6 @@ let captionsOn = true;
   --plyr-font-size-large: 22px;
 }
 .video-player video {
-  width: 100%;
-  height: 100%;
   object-fit: var(--fit);
 }
 .video-player .plyr__poster {

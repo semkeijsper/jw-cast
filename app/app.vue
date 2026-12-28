@@ -1,6 +1,6 @@
 <template>
   <v-app>
-    <v-app-bar color="primary" elevation="2" :height="xs ? 56 : 64">
+    <v-app-bar color="primary" :height="xs ? 56 : 64">
       <v-app-bar-title>JW Cast</v-app-bar-title>
 
       <template #append>

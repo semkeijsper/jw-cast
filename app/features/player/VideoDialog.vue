@@ -255,7 +255,6 @@ function onSeek(seconds: number) {
 
 <style scoped>
 .dialog-title {
-  word-break: normal;
   user-select: none;
 }
 /* The height of CastBar on a phone, where it lies over the dialog */

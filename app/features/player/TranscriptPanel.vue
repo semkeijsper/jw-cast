@@ -190,7 +190,6 @@ function onEscape(event: KeyboardEvent) {
   gap: 10px;
   padding: 6px 12px;
   font-size: 0.875rem;
-  cursor: pointer;
 }
 .cue:hover {
   background: rgba(var(--v-theme-on-surface), 0.08);

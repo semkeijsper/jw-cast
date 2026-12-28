@@ -19,7 +19,7 @@
     </template>
 
     <v-card :height="query && !smAndDown ? 720 : undefined">
-      <v-toolbar class="flex-grow-0" color="primary">
+      <v-toolbar color="primary">
         <v-text-field
           v-model="text"
           autocomplete="off"
