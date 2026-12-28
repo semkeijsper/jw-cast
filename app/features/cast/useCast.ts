@@ -29,12 +29,15 @@ let controller: cast.framework.RemotePlayerController;
 let onSessionReady: ((session: cast.framework.CastSession) => void) | null = null;
 let loadId = 0;
 let statusRequestId = 0;
+let volumeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function sync(session = context.getCurrentSession()) {
   const playback = usePlaybackStore();
   isConnected.value = !!session;
-  isMuted.value = remotePlayer.isMuted;
-  volumeLevel.value = remotePlayer.volumeLevel;
+  if (!volumeTimer) {
+    isMuted.value = remotePlayer.isMuted;
+    volumeLevel.value = remotePlayer.volumeLevel;
+  }
   if (session) {
     // The browser of a computer escapes the name as HTML
     castDeviceName.value = chrome.cast.unescape(session.getCastDevice().friendlyName);
@@ -133,7 +136,7 @@ function configure() {
     autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
   });
   // While a command is unanswered the SDK's player shows nothing new, by default for 10 minutes
-  Object.assign(chrome.cast.media.timeout, { play: 5000, pause: 5000, seek: 5000 });
+  Object.assign(chrome.cast.media.timeout, { load: 30_000, play: 5000, pause: 5000, seek: 5000 });
   createPlayer();
   context.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, onSessionState);
   isAvailable.value = true;
@@ -258,17 +261,25 @@ function togglePlay() {
 }
 
 function toggleMute() {
+  clearTimeout(volumeTimer);
+  volumeTimer = undefined;
   controller.muteOrUnmute();
 }
 
 function setVolume(level: number) {
-  remotePlayer.volumeLevel = level;
-  controller.setVolumeLevel();
+  // Not with the SDK's player, which waits and then sends what the TV reported in between
+  context.getCurrentSession()?.setVolume(level).catch(error => castLog('volume failed', error));
   if (remotePlayer.isMuted) {
     controller.muteOrUnmute();
   }
-  // The SDK has no event for what we set ourselves
-  sync();
+  isMuted.value = false;
+  volumeLevel.value = level;
+  // The TV still has to answer, first with the steps before this one
+  clearTimeout(volumeTimer);
+  volumeTimer = setTimeout(() => {
+    volumeTimer = undefined;
+    sync();
+  }, 2000);
 }
 
 function seekTo(seconds: number) {

@@ -1,5 +1,5 @@
 <template>
-  <div class="video-player" :class="{ 'video-player--fullscreen': fullscreen }">
+  <div class="video-player" :class="{ 'video-player--fullscreen': fullscreen }" @touchcancel="endTouch">
     <video
       ref="video"
       controls
@@ -7,6 +7,8 @@
       playsinline
       :poster="poster"
       @error="emit('error')"
+      @pause="onPause"
+      @play="playing = true"
       @timeupdate="onTimeUpdate"
     >
       <!-- Best quality first, so the browser starts on the file that Plyr settles on -->
@@ -77,6 +79,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ error: [] }>();
+const playing = defineModel<boolean>('playing', { required: true });
 const transcript = defineModel<boolean>('transcript', { required: true });
 const fullscreen = defineModel<boolean>('fullscreen', { required: true });
 
@@ -97,6 +100,11 @@ function onTimeUpdate() {
   if (player && video.value!.readyState > 0) {
     playback.position = video.value!.ended ? 0 : video.value!.currentTime;
   }
+}
+
+// Plyr pauses while the seek bar is dragged, and plays on after that
+function onPause() {
+  playing.value = !video.value!.paused || !!player!.elements.container!.querySelector('[play-on-seeked]');
 }
 
 // Plyr looks for the language again when a track is added, but it misses a
@@ -171,14 +179,19 @@ onMounted(() => {
 watch(() => props.subtitleUrl, selectSubtitles, { flush: 'post' });
 
 onBeforeUnmount(() => {
-  if (player!.pip) {
-    player!.pip = false;
+  playing.value = false;
+  // Not there yet when the TV takes over from a player that another audio language just replaced
+  if (!player) {
+    return;
+  }
+  if (player.pip) {
+    player.pip = false;
   }
   if (fullscreen.value) {
-    player!.fullscreen.exit();
+    player.fullscreen.exit();
     fullscreen.value = false;
   }
-  player!.destroy();
+  player.destroy();
   player = undefined;
 });
 
