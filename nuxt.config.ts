@@ -47,7 +47,6 @@ export default defineNuxtConfig({
   app: {
     baseURL,
 
-    // GitHub Pages SPA: handle history-mode routing via 404.html redirect
     head: {
       // build/page-head.ts adds the tags that differ per language
       meta: [
@@ -56,8 +55,7 @@ export default defineNuxtConfig({
         { property: 'og:site_name', content: 'JW Cast' },
         { property: 'og:image', content: `${siteUrl}/assets/android-chrome-256x256.png` },
         { name: 'twitter:card', content: 'summary' },
-        // The staging workflow replaces this one
-        { name: 'robots', content: 'index, follow' },
+        ...(baseURL === '/' ? [] : [{ name: 'robots', content: 'noindex, nofollow' }]),
       ],
       // baseURL ends in "/", so these resolve to /assets/… in production and to
       // /jw-cast-staging/assets/… on the staging project page
@@ -70,15 +68,6 @@ export default defineNuxtConfig({
       ],
       script: [
         { innerHTML: readFileSync(new URL('build/head.js', import.meta.url), 'utf8') },
-        {
-          // GitHub Pages SPA: restore the path encoded by 404.html (?p=/path&q=query).
-          // Must run as an inline head script so the URL is fixed before the module
-          // entry script boots Vue Router — restoring it any later (e.g. onMounted)
-          // loses the race against the router resolving "/" and redirecting.
-          // The encoded path is app-relative, so the baseURL is prepended back on
-          // (a no-op on production, where baseURL is "/").
-          innerHTML: String.raw`(function(l,b){var m=/^\?p=(\/[^&]*)(?:&q=([^&]*))?/.exec(l.search);if(m){var p=m[1].replace(/~and~/g,'&');var q=m[2]?'?'+m[2].replace(/~and~/g,'&'):'';window.history.replaceState(null,'',b+p.slice(1)+q+l.hash);}})(window.location,${JSON.stringify(baseURL)});`,
-        },
       ],
     },
   },

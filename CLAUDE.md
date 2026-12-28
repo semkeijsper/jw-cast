@@ -251,7 +251,7 @@ Old Chromium for Linux is `<number>/chrome-linux.zip` under `https://commondatas
 
 `semkeijsper/jw-cast-staging` is a **pure mirror** — its `master` is an exact copy of whatever branch is under test, with **no commits of its own**. Pushing to it triggers `.github/workflows/staging.yml`, which installs, builds, and deploys the result as a **Pages artifact** (so Jekyll never runs, unlike the legacy branch-based production deploy).
 
-`public/404.html` handles GitHub Pages' lack of server-side routing by encoding the path into a query param, which an inline head script in `nuxt.config.ts` restores before the router boots. `pathSegmentsToKeep` in 404.html is the number of leading path segments belonging to the deployment root (0 at a custom domain, 1 under a project page like staging); the restore script prepends `baseURL` back onto the decoded path.
+GitHub has no page for the address of a video, so it answers with `404.html`. Nuxt makes that one, and it starts the app at the address that was asked for.
 
 **A build for the live site needs `GOOGLE_ANALYTICS=true`.** It shares its Google Analytics id with the live Vue 2 app, so every other build leaves the script out: staging, dev, tests and a plain `pnpm build`. Block `googletagmanager.com` and `google-analytics.com` in any browser script that opens the live site.
 
@@ -271,17 +271,10 @@ Never put `[skip ci]` in a commit or merge message. Staging receives the same co
 
 ### Staging build differences
 
-The staging workflow lives in *this* repo (so the mirror needs no commits of its own) and is guarded by `if: github.repository == 'semkeijsper/jw-cast-staging'` on both jobs, so it never runs here. Everything that differs between a staging build and the eventual production build is applied there at build time:
+`.github/workflows/staging.yml` lives in this repo, so that the mirror needs no commits of its own, and only runs in the mirror. Two variables in it make the difference:
 
-| Difference | How |
-|---|---|
-| Served from `/jw-cast-staging/`, not `/` | `NUXT_APP_BASE_URL` — feeds `app.baseURL`, the head `link` hrefs, the 404 restore script, and the prerender routes |
-| Links in the page heads point at staging | `NUXT_PUBLIC_SITE_URL`, read by `build/page-head.ts` |
-| No custom domain | `rm .output/public/CNAME` — `public/CNAME` still holds `jwcast.semdev.nl` for the eventual cutover |
-| Extra path segment in 404 fallback | `sed` `pathSegmentsToKeep` 0 → 1 |
-| Kept out of search results | `robots.txt` `Disallow: /`, sitemap removed, `robots` meta sed to `noindex, nofollow` |
-
-So: **keep staging-specific behavior in the workflow, never in a commit.** The mirror is an exact copy of the branch under test; an overlay commit would have to be rebased on every update, and this way there is nothing to rebase.
+- `NUXT_APP_BASE_URL` is `/jw-cast-staging/`. Any address other than `/` also keeps a build out of search engines.
+- `NUXT_PUBLIC_SITE_URL` is the address in the page heads.
 
 ## Git Workflow
 
