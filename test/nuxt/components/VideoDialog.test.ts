@@ -45,7 +45,7 @@ const playback = () => usePlaybackStore();
 
 function castsTo(videoKey: string, position: number) {
   tv.isConnected.value = true;
-  playback().cast = { videoKey, position, duration: 100, loading: false, paused: false };
+  playback().cast = { videoKey, title: videoKey, position, duration: 100, loading: false, paused: false, captions: true };
 }
 function castEnds() {
   tv.isConnected.value = false;

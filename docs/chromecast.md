@@ -1,111 +1,76 @@
 # Chromecast: what the SDK really does
 
-`CLAUDE.md` → Chromecast describes the design; this file holds the evidence behind it and what is unproven. Read it before changing `app/features/cast/useCast.ts`.
+`CLAUDE.md` → Chromecast describes the design. This file has the evidence behind it, and what is unproven. Read it before changing `app/features/cast/useCast.ts`.
 
-**Casting is not confirmed on real Chromecast hardware.** Nothing here can be exercised headless.
+## Where to look
 
-## How to read the SDK source
-
-The SDK is three minified scripts. The official docs are vague or misleading on exactly the points that matter, so check the source.
-
-| Script | Role |
+| Script | What it is |
 |---|---|
-| `https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1` | Loader. Picks and loads the other two |
-| `https://www.gstatic.com/cast/sdk/libs/sender/1.0/cast_framework.js` | CAF: `cast.framework.*` (`CastContext`, `CastSession`, `RemotePlayer`) |
-| `https://www.gstatic.com/eureka/clank/cast_sender.js` | Legacy API: `chrome.cast.*`, built on the Presentation API. Used on Android and current desktop Chrome |
+| `https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1` | The loader, which picks the other two |
+| `https://www.gstatic.com/cast/sdk/libs/sender/1.0/cast_framework.js` | `cast.framework.*`: `CastContext`, `CastSession`, `RemotePlayer` |
+| `https://www.gstatic.com/eureka/clank/<version>/cast_sender.js` | `chrome.cast.*`, on top of the browser's Presentation API. The loader tries the version of Chrome, then the one before it, then the file without a version |
 
-Minified names (`cb`, `Ad`, `Na`, …) change between SDK releases; the excerpts below were read on 2026-12-21.
+They are minified, and their short names change with each release. Format them with esbuild to read them. The browser's side is in Chromium: `components/media_router/` (`cast_internal_message_util.cc`, `cast_session_client_impl.cc`, `cast_activity_manager.cc`), and for Android the Java files in `browser/android/java/.../caf/`.
 
-## Findings
+What follows was read on 2026-12-28, in the scripts for Chrome 130 to 160 and in Chromium's main branch.
 
-### Readiness
+## Loading
 
-Loader:
+- The loader reads `window.__onGCastApiAvailable` once, when it runs, and puts a counter of its own there. So the callback goes first, and nothing else may assign that global.
+- It calls back once, with `true`, after two ticks: the framework's `onload` and a call by the sender script. After a failure the tick comes too, so the callback can run without `chrome.cast`.
+- `chrome.cast.initialize` fails silently.
+- Joining at `setOptions` (`ORIGIN_SCOPED`) is always asynchronous, so a listener that is attached right after it misses nothing.
 
-```js
-K=function(){if(J){var a=2,b=D(),e=function(){a--;0==a&&b&&b(!0)};window.__onGCastApiAvailable=e;
-E("//www.gstatic.com/cast/sdk/libs/sender/1.0/cast_framework.js",G,e)}
-```
+## Starting a session
 
-It captures the page's `__onGCastApiAvailable` once (`b`), replaces the global with a counter, and calls `b(true)` after two ticks: the framework script's `onload` and the sender script's own call. The sender script makes that call on `DOMContentLoaded`/`load`, right after setting `chrome.cast.isAvailable`.
+- `CastContext.requestSession()` resolves with `null`, after `getCurrentSession()` is set and the session event went out. It can also stay pending forever: when `start()` of the Presentation API never settles, or when the session arrives without a request on record. The event comes in that second case too.
+- It rejects with a string, a `chrome.cast.ErrorCode`: `cancel` for a closed picker (`NotAllowedError` or `AbortError` of the browser), `session_error` for nearly everything else. `SESSION_START_FAILED` goes out before that.
+- A second request while one is pending fails with `invalid_parameter`.
+- The browser wants a tap just before it, so nothing asynchronous may come between the click and the request.
+- A session is `SESSION_STARTED` when the browser sent a `receiver_action` before it, and `SESSION_RESUMED` otherwise. For a session that somebody starts Chrome sends one, on Android too (`CafMediaRouteProvider.handleSessionStart`); for a joined session it does not.
 
-- The callback must be installed **before** the loader runs and never reassigned. Reassigning it from app code breaks the counter, and the Cast button then stays dead on a cold load.
-- On a failure path the loader calls the *counter* with `false`, and the counter ignores its argument. So a `true` callback can in theory arrive without `chrome.cast`; `configure()` checks both globals.
-- `chrome.cast.initialize` has no availability check and drops its error callback. `CastContext.setOptions` passes no-op callbacks anyway. An initialize failure is silent.
+## Playing
 
-### requestSession
+- `CastSession.getMediaSession()` is the first media without an `idleReason`, so it is `null` once a video ended. `RemotePlayer.isMediaLoaded` is no replacement: it blinks while loading.
+- `RemotePlayerController` counts the commands that are unanswered. `playOrPause()` and `muteOrUnmute()` change the `RemotePlayer` at once, and `seek()` and `setVolumeLevel()` send what we put in it. As long as the count is above zero, reports of the TV do not touch the `RemotePlayer`. That keeps the bar from jumping back.
+- A pause or a jump waits 10 minutes for its answer by default, and the bar stands still for that long. `chrome.cast.media.timeout` sets it to 5 seconds, after which the SDK asks the TV for its status. Volume has 3 seconds by itself.
+- `ANY_CHANGE` fires for what the SDK writes to the `RemotePlayer`, and not for what we write. While a video plays, the SDK writes `currentTime` every second.
+- Subtitles are not in the `RemotePlayer`, so nothing fires for them.
+- A report of the TV is merged into the media session: what it leaves out stays as it was.
 
-Framework:
+## The name of the TV
 
-```js
-chrome.cast.requestSession(d=>{this.cb(d);a.resolve(null)}, d=>{...a.reject(d.code)})
-```
+- `CastSession.getCastDevice().friendlyName` is the name on every platform. A browser on a computer escapes it as HTML (`base::EscapeForHTML`), which `chrome.cast.unescape` undoes.
+- `RemotePlayer.displayName` is that name on Android only. On a computer it is the name of the app on the TV: "Default Media Receiver".
 
-`cb` creates the `CastSession` and dispatches the session state event **before** the promise resolves. So `getCurrentSession()` is non-null when `await requestSession()` returns. The docs' "a promise to indicate session is starting" is misleading.
+## Ending a session
 
-Legacy layer:
+- `SESSION_ENDED` goes out while `getCurrentSession()` still gives the session. After that it is `null`.
+- A session that dropped while the TV plays on (`onclose` with `closed`, as for a phone that slept) does not clear the `RemotePlayer`. It keeps the old media and the count of unanswered commands, also in the next session, so its position and pause are wrong from then on. That is why `useCast` makes a new one after each session.
+- A `RemotePlayerController` that is made while there is a session misses the media that this page loads. So it has to be there before the session.
 
-```js
-e.requestSession=function(a,b,c){this.M?b(new chrome.cast.Error(INVALID_PARAMETER,"Already requesting session")):
- (c=this.Ja(c),this.M=a,(new PresentationRequest(c.toString())).start().then(this.Lb.bind(this)).catch(...))}
-```
+## Joining a session that is there
 
-- The success callback is stored in `this.M` and only called when a `new_session` message arrives: `this.M ? (this.M(a), this.M=null) : <join listener>`.
-- **The promise can stay pending forever**: if `start()` never settles, or if `new_session` reaches the join listener instead. There is no timeout. That is why `castMedia` races the promise against the session event.
-- While one request is pending, a second one fails at once with `invalid_parameter`.
-- A dismissed picker rejects with `cancel` (`AbortError`); anything else is `session_error`.
-- `start()` needs a user gesture. Keep everything between the click and `context.requestSession()` synchronous.
+- The SDK never asks a joined TV what it plays, and the Default Media Receiver reports only changes. So the media stays unknown until we send `GET_STATUS`. Seen on a real device, July 2026.
+- The SDK keeps no session on disk. Whether a join works is up to the browser: `reconnect("auto-join")` at `setOptions`, and `reconnect("cast-session_<id>")` for `chrome.cast.requestSessionById(id)`. The latter shows no picker, does nothing when the browser no longer has the session, and throws before `initialize`.
+- Chrome on Android accepts `cast-session_<id>` from any tab while it holds that session (`canJoinExistingSession`), and `auto-join` only from the tab and site it was started in (`canAutoJoin`). That is why a tab that was closed and opened again does not join by itself.
+- **The picker restarts a TV that is playing.** Chrome on Android ends the session it holds and launches again (`CafBaseMediaRouteProvider.createRoute`, `setRelaunchIfRunning(true)`). Seen on a real device, 2026-12-28. Once Chrome dropped the session, there is no way back to a running video from the web.
 
-### Session state events
+## Seen on real devices
 
-```js
-const b="SESSION_STARTING"==this.u?"SESSION_STARTED":"SESSION_RESUMED";
-```
+- 2026-12-28, a phone with Chrome and a Chromecast: casting works, and the bar has the name of the TV.
+- July 2026: removing the `<video>` while the picker is open closes the picker, once the video has played. So the local player stays until there is a session.
+- July 2026: without a `TextTrackStyle` some devices show subtitles in a monospaced font.
 
-`SESSION_STARTING` is only set by a receiver action (`ReceiverAction.CAST`). Without one, a session the user just started reports `SESSION_RESUMED`. Chrome on Android goes through Play Services and, as far as the source shows, sends no receiver action first. Code that waits for `SESSION_STARTING` therefore never sees a cast start on a phone. This is inferred from the source, not confirmed on a device.
+## Unproven
 
-Rule: never branch on `SESSION_STARTING` or on `STARTED` versus `RESUMED`.
+1. **Rejoining after the browser was closed.** Chrome keeps the session as long as it runs itself, so `requestSessionById` should find it.
+2. **What the TV hands back.** Whether its reports have the `customData` of the request. Without it the bar comes back after a reload, but the dialog does not see that its own video is playing.
+3. **Where the TV starts.** `useCast` jumps when the TV is more than 5 seconds off.
+4. **Casting from a computer**, with the name of the TV.
 
-### RemotePlayer
+To find a fault, open staging with `?castdebug`, do it again, and copy the log. For a rejoin: cast, close the tab, and open the site again. `rejoin` marks each attempt, and a `session state` line after it means that it worked.
 
-- `isMediaLoaded = playerState != IDLE`. It blinks false during a load and between items. `CastSession.getMediaSession()` (first media without an `idleReason`) is the stable signal.
-- `isConnected = !!session`.
-- `currentTime = getEstimatedTime()`, refreshed by a 1 s timer while playing. That timer is what drives `sync()` during playback.
-- `loadMedia` resolves with nothing, after the media session is registered; it rejects with the error code.
+## Testing without a TV
 
-### Joining a running session
-
-The `CastSession` constructor does not read existing media and never sends `GET_STATUS`. The media list is filled from MEDIA_STATUS broadcasts, which the Default Media Receiver sends on state changes only. After a reload (auto-join, `ORIGIN_SCOPED`) the list stays empty until the sender asks, which `requestStatus()` does. Seen on a real device (July 2026).
-
-## Unverified, test these first
-
-1. **A fresh cast on Android Chrome and desktop Chrome.** Expect the CastBar and the poster placeholder as soon as the device is picked and the session starts.
-2. **Reload mid-cast.** Identity comes from `MediaInfo.customData.videoKey`. This assumes the Default Media Receiver returns `customData` in its status. If it does not, the CastBar still returns but the dialog will not recognise its own video and will build a local player. The fallback is to persist the key beside the stored session id.
-3. **A hung picker.** If the button spins forever with no session event in the trace, `PresentationRequest.start()` itself is not settling, which the page cannot fix. Capture the trace.
-4. **Handoff position.** `LoadRequest.currentTime` plus a corrective seek when the receiver is more than 5 s off.
-
-Use `?castdebug` on staging and copy the trace from the on-screen panel.
-
-## Rejoining after the page went away
-
-Closing the tab mid-cast and opening the site again does not auto-join on Chrome for Android, although `ORIGIN_SCOPED` suggests it would. What the source says:
-
-- Auto-join is `new PresentationRequest(url).reconnect("auto-join")` at `initialize`. Whether it resolves is decided by the browser, not the SDK. Nothing in the SDK persists a session.
-- `chrome.cast.requestSessionById(id)` is `reconnect("cast-session_" + id)`: no picker, and a silent no-op when the browser does not hold the session (its rejection handler is empty). It lives on `chrome.cast` only; `cast.framework.CastContext` has no such method. It throws when called before `initialize`.
-- Chrome on Android (`components/media_router/browser/android/.../caf/` in Chromium):
-  - `CafMediaRouteProvider.joinRoute` accepts a `cast-session_<id>` presentation from any tab while Chrome holds a session with that id (`canJoinExistingSession`). `auto-join` after the last page closed is only accepted from the same tab and origin (`canAutoJoin`), which is why a reopened tab does not auto-join.
-  - `CafBaseMediaRouteProvider.createRoute`, which is what the picker leads to, ends the session Chrome holds and launches again, and `CastOptionsProvider` sets `setRelaunchIfRunning(true)`, `setResumeSavedSession(false)` and `setEnableReconnectionService(false)`. So `requestSession()` towards a device that is already playing restarts the receiver and stops the video. **Seen on hardware 2026-12-28** (Chrome on Android, staging).
-  - Chrome keeps the session after the last page closes, so `requestSessionById` can work from a new tab as long as the Chrome process lives. **Unverified on hardware.** Once Chrome has dropped the session there is no way to rejoin from the web without restarting the receiver.
-
-What the app does about it is in `CLAUDE.md` → Chromecast → Rejoining on a later visit. To diagnose a rejoin, open staging with `?castdebug`, cast, close the tab, reopen with `?castdebug` and copy the trace: `cast configured` shows `joined` and `remembered`, `rejoin` marks each attempt, and a `session state` line after it shows that the rejoin landed.
-
-## Device observations (July 2026)
-
-- Removing the live `<video>` while the device picker is open closes the picker, but only once the video has played. The local player is therefore left alone until a session exists.
-- The receiver renders subtitles in a monospaced font on some devices without an explicit `TextTrackStyle`.
-
-## Working in the cloud sandbox
-
-- Depends on the environment's network setting. With restricted access `curl` cannot reach `gstatic.com`, `b.jw-cdn.org` or the font hosts, so `pnpm test:e2e` cannot run and `pnpm build` logs font-provider warnings (harmless). With full internet access the browser suite runs with `E2E_BROWSER_CHANNEL=chrome pnpm test:e2e`.
-- The SDK scripts can still be read with a web-fetch tool. Ask targeted questions and request short verbatim excerpts; asking for the whole file fails.
-- A real-browser smoke test works by intercepting `cast_sender.js` with a fake SDK through Playwright routing.
+`test/e2e/tv.ts` replaces the browser's Presentation API and answers in Chromium's message formats, so Google's scripts run unchanged on top of it. It cannot show what a real receiver does.
