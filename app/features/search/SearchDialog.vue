@@ -3,6 +3,7 @@
     v-model="dialog"
     :aria-label="languageStore.t('lnkSearch')"
     class="search"
+    :close-on-back="false"
     :fullscreen="smAndDown"
     max-width="1100px"
     scrollable
@@ -98,7 +99,7 @@ const languageStore = useLanguageStore();
 const router = useRouter();
 const { smAndDown, xs } = useDisplay();
 
-const dialog = ref(false);
+const dialog = useBackDialog('search');
 const text = ref<string | null>('');
 const query = ref('');
 const sort = ref('rel');

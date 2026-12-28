@@ -2,6 +2,7 @@
   <v-dialog
     v-model="dialog"
     :aria-label="languageStore.t('lnkHelpView')"
+    :close-on-back="false"
     :fullscreen="xs"
     max-width="560px"
     scrollable
@@ -41,7 +42,7 @@ import { tutorialSteps } from '~/config/tutorialSteps';
 const languageStore = useLanguageStore();
 const { xs } = useDisplay();
 
-const dialog = ref(false);
+const dialog = useBackDialog('guide');
 
 const steps = computed(() => tutorialSteps[languageStore.siteLanguage] ?? tutorialSteps.en!);
 </script>
