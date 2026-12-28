@@ -9,7 +9,7 @@
       </template>
     </v-app-bar>
 
-    <v-main scrollable>
+    <v-main>
       <NuxtPage />
       <AppFooter />
     </v-main>
@@ -25,5 +25,13 @@
 const { xs } = useDisplay();
 const { initCast } = useCast();
 
-onMounted(initCast);
+onMounted(() => {
+  initCast();
+  // On Back, Vuetify closes an open menu or dialog, except when this mark of
+  // Vue Router is on the page below it, which the first page of a visit has
+  history.replaceState({ ...history.state, replaced: false }, '');
+});
+
+// After a deploy, an open page asks for files that are gone
+useNuxtApp().hook('app:chunkError', () => reloadNuxtApp());
 </script>

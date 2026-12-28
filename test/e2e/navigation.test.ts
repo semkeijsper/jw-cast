@@ -70,6 +70,27 @@ describe('the address', async() => {
     expect(path()).toBe(`/${SITE_LOCALE}/${VIDEO_LANK}`);
   });
 
+  it('closes a menu on Back, and not the video below it', async() => {
+    page = await createPage(`/${SITE_LOCALE}`);
+    await card().click();
+    const menu = page.getByRole('link', { name: '720p' });
+    await page.getByRole('button', { name: names.btnDownload, exact: true }).click();
+    await menu.waitFor();
+
+    await page.goBack();
+    await menu.waitFor({ state: 'detached' });
+    expect(await dialog().isVisible()).toBe(true);
+  });
+
+  it('loads the page again when a deploy took the player away', async() => {
+    page = await createPage(`/${SITE_LOCALE}`);
+    await card().waitFor();
+    await page.route('**/_nuxt/*.js', route => route.abort(), { times: 1 });
+    await card().click();
+    await page.waitForSelector('.plyr video');
+    expect(await page.evaluate(() => performance.getEntriesByType('navigation').map(entry => (entry as PerformanceNavigationTiming).type))).toEqual(['reload']);
+  });
+
   it('opens a shared video, and the catalog after it', async() => {
     page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`);
     await opened();
