@@ -1,7 +1,7 @@
 <template>
   <v-footer class="justify-center py-6" color="#0000">
     <v-btn
-      class="footer-link"
+      class="opacity-70"
       href="https://github.com/semkeijsper/jw-cast"
       :prepend-icon="mdiGithub"
       rel="noopener"
@@ -16,9 +16,3 @@
 <script setup lang="ts">
 import { mdiGithub } from '@mdi/js';
 </script>
-
-<style scoped>
-.footer-link {
-  opacity: 0.7;
-}
-</style>
