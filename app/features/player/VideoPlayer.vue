@@ -31,11 +31,12 @@
         :label="languageLabel(subtitleLanguage)"
         :src="subtitleUrl"
         :srclang="subtitleLanguage.locale"
+        @load="showLine"
       >
     </video>
 
     <!-- In fullscreen the dialog's own button is out of sight -->
-    <Teleport v-if="controls && !smAndDown" :to="controls">
+    <Teleport v-if="controls && withTranscript" :to="controls">
       <button
         :aria-label="languageStore.t('transcript')"
         :aria-pressed="transcript"
@@ -77,6 +78,8 @@ const { smAndDown, width, height } = useDisplay();
 const video = useTemplateRef('video');
 const controls = shallowRef<HTMLElement | null>(null);
 let player: Plyr | undefined;
+// Plyr takes its container once, so a tablet that is turned keeps what it has
+const withTranscript = !smAndDown.value;
 
 defineExpose({ video });
 
@@ -99,13 +102,19 @@ function selectSubtitles() {
   video.value!.textTracks.dispatchEvent(new Event('addtrack'));
 }
 
+// A file without a line at this moment reports no change, and the line of the
+// last language would stay
+function showLine(event: Event) {
+  (event.target as HTMLTrackElement).track.dispatchEvent(new Event('cuechange'));
+}
+
 onMounted(() => {
   video.value!.currentTime = playback.position;
   player = new Plyr(video.value!, {
     // The default bar, without the volume slider on a phone: the seek bar needs its room
     controls: [
       'play-large', 'play', 'progress', 'current-time', 'mute',
-      ...(smAndDown.value ? [] : ['volume']),
+      ...(withTranscript ? ['volume'] : []),
       'captions', 'settings', 'pip', 'airplay', 'fullscreen',
     ],
     quality: { default: 1080, options: [1080, 720, 480, 360, 240] },
@@ -113,13 +122,16 @@ onMounted(() => {
     // Few enough options that the settings menu can't soft-lock
     speed: { selected: 1, options: [0.75, 1, 1.25, 1.5] },
     // The whole row, so that the transcript stays in sight
-    ...(smAndDown.value ? {} : { fullscreen: { container: '.player-row' } }),
+    ...(withTranscript ? { fullscreen: { container: '.player-row' } } : {}),
   });
   player.on('enterfullscreen', () => {
     fullscreen.value = true;
   });
   player.on('exitfullscreen', () => {
-    fullscreen.value = false;
+    // Not before the dialog has seen the Escape that ended it, and would close
+    setTimeout(() => {
+      fullscreen.value = false;
+    });
   });
   controls.value = player.elements.controls;
   selectSubtitles();
@@ -129,7 +141,10 @@ watch(() => props.subtitleUrl, selectSubtitles, { flush: 'post' });
 
 onBeforeUnmount(() => {
   captionsOn = captions().active;
-  fullscreen.value = false;
+  if (fullscreen.value) {
+    player!.fullscreen.exit();
+    fullscreen.value = false;
+  }
   player!.destroy();
   player = undefined;
 });

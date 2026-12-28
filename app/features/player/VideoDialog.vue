@@ -1,13 +1,18 @@
 <template>
   <v-dialog
     :close-on-back="false"
-    :fullscreen="smAndDown"
+    :fullscreen="smAndDown || fullscreen"
     :max-width="transcriptShown ? 1240 : 900"
     :model-value="open"
     transition="dialog-bottom-transition"
     @update:model-value="close"
   >
-    <v-card :class="{ 'above-cast-bar': smAndDown && (playback.cast || isConnected) }">
+    <v-card
+      :class="[
+        transcriptShown && (smAndDown ? 'transcript-below' : 'transcript-beside'),
+        { 'above-cast-bar': smAndDown && (playback.cast || isConnected), 'fullscreen': fullscreen },
+      ]"
+    >
       <v-toolbar density="compact">
         <v-toolbar-title class="dialog-title">
           {{ video ? `${video.title} (${video.durationFormattedHHMM})` : '' }}
@@ -20,13 +25,8 @@
         </template>
       </v-toolbar>
 
-      <div
-        class="player-row"
-        :class="[
-          transcriptShown && (smAndDown ? 'player-row--above' : 'player-row--beside'),
-          { 'player-row--fullscreen': fullscreen },
-        ]"
-      >
+      <!-- No :class here: Plyr puts its own on it, which Vue would take away -->
+      <div class="player-row">
         <v-responsive :aspect-ratio="16 / 9" class="player-frame">
           <LazyVideoPlayer
             v-if="open && videoMedia && !onTv"
@@ -43,7 +43,7 @@
           />
 
           <v-img v-else cover height="100%" :src="poster">
-            <div class="player-overlay d-flex flex-column align-center justify-center pa-4">
+            <div v-if="open" class="player-overlay d-flex flex-column align-center justify-center pa-4">
               <LoadFailed v-if="!videoMedia && failed" class="load-failed" @retry="retry" />
 
               <v-progress-circular v-else-if="!videoMedia || cast?.loading" indeterminate size="48" />
@@ -185,7 +185,7 @@ let closing = false;
 function close() {
   // Going back takes a moment, in which a second Escape would leave the catalog
   // too. In fullscreen Escape only ends that
-  if (closing || document.fullscreenElement) {
+  if (closing || fullscreen.value) {
     return;
   }
   closing = true;
@@ -285,26 +285,28 @@ function onSeek(seconds: number) {
   min-height: 0;
   background: rgb(var(--v-theme-surface));
 }
-.player-row--above {
+.transcript-below .player-row {
   flex: 1;
   min-height: 0;
 }
 /* The transcript is as high as the video, however long it is */
-.player-row--beside {
-  position: relative;
+.transcript-beside .player-row {
   padding-right: 340px;
 }
-.player-row--beside .transcript {
+.transcript-beside .player-row:not(.plyr--fullscreen-fallback) {
+  position: relative;
+}
+.transcript-beside .transcript {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   width: 340px;
 }
-.player-row--fullscreen .player-frame {
+.fullscreen .player-frame {
   flex-grow: 1;
 }
-.player-row--fullscreen :deep(.v-responsive__sizer) {
+.fullscreen :deep(.v-responsive__sizer) {
   padding-bottom: 0 !important;
 }
 /* Vuetify cuts the last pixel off a message of two lines */

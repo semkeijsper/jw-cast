@@ -105,6 +105,14 @@ describe('with a TV connected', () => {
   });
 });
 
+it('shows no play button for the TV while it closes', async() => {
+  await open('vid-A');
+  await visit('/en');
+  await nextTick();
+  expect(dialog().querySelector('.player-frame')).toBeTruthy();
+  expect(playButton()).toBeNull();
+});
+
 describe('when casting ends', () => {
   it('goes on here where the TV was', async() => {
     await open('vid-A');

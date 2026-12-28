@@ -1,6 +1,6 @@
 import type { Pinia } from 'pinia';
 import type { Page } from 'playwright-core';
-import { createPage, setup } from '@nuxt/test-utils/e2e';
+import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { uiStrings } from '~/config/uiStrings';
 import {
@@ -44,6 +44,29 @@ describe('video player', async() => {
     await page.waitForSelector('.plyr video', { state: 'detached' });
   };
 
+  const seek = (seconds: number) => page.evaluate(seconds => {
+    (document.querySelector('.plyr video') as HTMLVideoElement).currentTime = seconds;
+  }, seconds);
+
+  const castTo = (position: number | null) => page.evaluate(([videoKey, position]) => {
+    const { $pinia } = (window as unknown as { useNuxtApp: () => { $pinia: Pinia } }).useNuxtApp();
+    $pinia.state.value.playback!.cast = position === null ? null : { videoKey, loading: false, position, duration: 1e4, paused: true };
+  }, [VIDEO_LANK, position] as const);
+
+  /** The video, the transcript and the screen, as [width, height] */
+  const sizes = () => page.evaluate(() => {
+    const size = (selector: string) => {
+      const { width, height } = document.querySelector(selector)!.getBoundingClientRect();
+      return [width, height] as const;
+    };
+    return { video: size('.plyr video'), panel: size('.transcript-panel'), screen: [innerWidth, innerHeight] as const };
+  });
+  const enterFullscreen = async() => {
+    await clickPlyrControl(page, '.plyr__control[data-plyr="fullscreen"]');
+    await page.waitForFunction(() => document.querySelector('.fullscreen') && innerHeight === document.querySelector('.player-row')!.clientHeight);
+  };
+  const leftFullscreen = () => page.waitForSelector('.fullscreen', { state: 'detached' });
+
   const switchAudio = async(locale: string) => {
     await pickLanguage(page, names.ttlAudio!, labels[locale]!);
     await page.waitForSelector(`.plyr track[kind="captions"][srclang="${locale}"]`, { state: 'attached' });
@@ -59,6 +82,8 @@ describe('video player', async() => {
       viewport: { width: 1440, height: 900 },
     });
     await startPlayback(page);
+    // Past the intro, which has no words
+    await seek(30);
     await markMedia(page);
   }, 300_000);
 
@@ -169,15 +194,10 @@ describe('video player', async() => {
   });
 
   it('fills the screen with the video and the transcript, and Escape ends only that', async() => {
-    await clickPlyrControl(page, '.plyr__control[data-plyr="fullscreen"]');
-    await page.waitForFunction(() => document.querySelector('.player-row--fullscreen') && innerHeight === document.querySelector('.player-row')!.clientHeight);
-    const size = await page.evaluate(() => {
-      const video = document.querySelector('.plyr video')!.getBoundingClientRect();
-      const panel = document.querySelector('.transcript-panel')!.getBoundingClientRect();
-      return { video: [video.width, video.height], panel: [panel.width, panel.height], screen: [innerWidth, innerHeight] };
-    });
-    expect(size.video).toEqual([size.screen[0]! - size.panel[0]!, size.screen[1]]);
-    expect(size.panel[1]).toBe(size.screen[1]);
+    await enterFullscreen();
+    const { video, panel, screen } = await sizes();
+    expect(video).toEqual([screen[0] - panel[0], screen[1]]);
+    expect(panel[1]).toBe(screen[1]);
 
     // The only transcript button in sight
     await clickPlyrControl(page, '.plyr__control--transcript');
@@ -185,8 +205,20 @@ describe('video player', async() => {
 
     await page.keyboard.press('Escape');
     await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
-    await page.waitForSelector('.player-row--fullscreen', { state: 'detached' });
+    await leftFullscreen();
     expect(await page.locator('.plyr video').count()).toBe(1);
+  });
+
+  it('leaves fullscreen when a TV takes the video over', async() => {
+    await enterFullscreen();
+    await castTo(10);
+    await leftFullscreen();
+    await page.waitForFunction(() => !document.fullscreenElement);
+
+    await castTo(null);
+    await page.waitForSelector('.plyr video');
+    await waitForData(page);
+    expect((await playerState(page)).currentTime).toBeCloseTo(10, 0);
   });
 
   it('starts another video at the beginning, and resumes it when it is opened again', async() => {
@@ -221,10 +253,7 @@ describe('video player', async() => {
     const frame = await box('.player-frame');
     expect((await box('.transcript-panel')).y).toBeCloseTo(frame.y + frame.height, 0);
 
-    await page.evaluate(lank => {
-      const { $pinia } = (window as unknown as { useNuxtApp: () => { $pinia: Pinia } }).useNuxtApp();
-      $pinia.state.value.playback!.cast = { videoKey: lank, loading: false, position: 1e4, duration: 1e4, paused: true };
-    }, VIDEO_LANK);
+    await castTo(1e4);
     const bar = page.locator('.cast-bar');
     await bar.waitFor();
     const lastLineShows = () => page.waitForFunction(() => {
@@ -237,5 +266,50 @@ describe('video player', async() => {
     await page.getByRole('button', { name: names.btnEnableFullScreen, exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.transcript-panel')!.getBoundingClientRect().top === 0);
     await lastLineShows();
+  });
+
+  it('offers no transcript in fullscreen on a tablet that was turned after the video opened', async() => {
+    await page.close();
+    page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`, { viewport: { width: 800, height: 1100 } });
+    await page.waitForSelector('.plyr__controls');
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await page.getByRole('button', { name: transcriptName }).click();
+    await page.waitForSelector('.cue');
+    expect(await page.locator('.plyr__control--transcript').count()).toBe(0);
+  });
+
+  it('fills the page where the browser has no fullscreen, and Escape ends only that', async() => {
+    await page.close();
+    page = await createPage(undefined, { viewport: { width: 1280, height: 800 } });
+    await page.addInitScript(() => {
+      Object.defineProperty(document, 'fullscreenEnabled', { value: false });
+      Object.defineProperty(document, 'webkitFullscreenEnabled', { value: false });
+    });
+    await page.goto(url(`/${SITE_LOCALE}/${VIDEO_LANK}`));
+    await waitForData(page);
+    await page.getByRole('button', { name: transcriptName }).last().click();
+    await page.waitForSelector('.cue');
+
+    await enterFullscreen();
+    const { video, panel, screen } = await sizes();
+    expect(video).toEqual([screen[0] - panel[0], screen[1]]);
+
+    await page.locator('.plyr__control[data-plyr="fullscreen"]').focus();
+    await page.keyboard.press('Escape');
+    await leftFullscreen();
+    expect(await page.locator('.plyr video').count()).toBe(1);
+  });
+
+  it('takes the line of the last language away when the next one has none there', async() => {
+    await page.route('**/*.vtt', route => route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      body: 'WEBVTT\n\n59:00.000 --> 59:01.000\nMuch later',
+    }));
+    await seek(30);
+    await page.waitForFunction(() => document.querySelector('.plyr__captions')!.textContent!.trim());
+
+    await pickLanguage(page, names.hdgSubtitles!, labels.es!);
+    await waitForSubtitleTrack(page, 'es');
+    await page.waitForFunction(() => !document.querySelector('.plyr__captions')!.textContent!.trim(), null, { timeout: 10_000 });
   });
 });
