@@ -88,7 +88,8 @@ function onScroll() {
 function turn(direction: number) {
   const element = row.value!.$el as HTMLElement;
   const page = element.clientWidth + Number.parseFloat(getComputedStyle(element).columnGap);
-  target = (target ?? element.scrollLeft) + direction * page;
+  const left = (target ?? element.scrollLeft) + direction * page;
+  target = Math.min(Math.max(left, 0), element.scrollWidth - element.clientWidth);
   element.scrollTo({ left: target });
 }
 

@@ -47,10 +47,13 @@ describe('the catalog', async() => {
     });
     await expect.poll(inView).toEqual([6, 7, 8]);
 
-    await next.click();
-    await expect.poll(inView).toEqual([9, 10, 11]);
+    // One click too many does not cost the first click back
+    await next.evaluate((button: HTMLElement) => {
+      button.click();
+      button.click();
+    });
     await expect.poll(() => next.isDisabled()).toBe(true);
-
+    expect(await inView()).toEqual([9, 10, 11]);
     await previous.click();
     await expect.poll(inView).toEqual([6, 7, 8]);
   });
@@ -82,6 +85,13 @@ describe('the catalog', async() => {
       await page.getByRole('heading', { name: title }).waitFor();
       await page.getByText(body).waitFor();
     }
+
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('End');
+    const text = page.locator('.v-dialog .v-card-text');
+    await expect.poll(() => text.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   });
 
   it('starts at the first card again in another language', async() => {

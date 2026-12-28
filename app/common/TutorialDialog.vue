@@ -13,7 +13,8 @@
         </template>
       </v-toolbar>
 
-      <v-card-text>
+      <!-- With the focus on the text, the arrow keys scroll it -->
+      <v-card-text tabindex="0">
         <div v-for="step in steps" :key="step.title" class="d-flex ga-4 py-3">
           <v-icon color="primary" :icon="step.icon" size="32" />
 
