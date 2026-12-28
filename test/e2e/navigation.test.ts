@@ -1,0 +1,130 @@
+import type { Page } from 'playwright-core';
+import { createPage, setup, url } from '@nuxt/test-utils/e2e';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { uiStrings } from '~/config/uiStrings';
+import { browserSetup, resolveNames, SITE_CODE, SITE_LOCALE, VIDEO_LANK } from './helpers';
+
+/** An item of March 2019 that jw.org has in English alone */
+const ENGLISH_ONLY = 'pub-jwb_201903_13_VIDEO';
+
+describe('the address', async() => {
+  await setup(browserSetup);
+
+  let page: Page;
+  let names: Record<string, string>;
+
+  const path = () => new URL(page.url()).pathname;
+  const card = () => page.locator('.v-main .video-card').first();
+  const dialog = () => page.locator('.v-dialog');
+  const title = () => page.locator('.dialog-title').textContent();
+  const opened = () => dialog().waitFor();
+  const closed = () => dialog().waitFor({ state: 'detached' });
+
+  beforeAll(async() => {
+    names = await resolveNames();
+  });
+  afterEach(() => page.close());
+
+  it('follows Back, Forward and the close button', async() => {
+    page = await createPage(`/${SITE_LOCALE}`);
+    await card().click();
+    await opened();
+    const video = path();
+    expect(video).toBe(await card().getAttribute('href'));
+
+    await page.goBack();
+    await closed();
+    expect(path()).toBe(`/${SITE_LOCALE}`);
+
+    await page.goForward();
+    await opened();
+    expect(path()).toBe(video);
+
+    await page.getByRole('button', { name: names.btnClose, exact: true }).click();
+    await closed();
+    expect(path()).toBe(`/${SITE_LOCALE}`);
+  });
+
+  it('works with the keyboard, and stays on the site after a second Escape', async() => {
+    page = await createPage(`/${SITE_LOCALE}`);
+    await card().focus();
+    await page.keyboard.press('Enter');
+    await opened();
+
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await closed();
+    expect(path()).toBe(`/${SITE_LOCALE}`);
+  });
+
+  it('opens a shared video, and the catalog after it', async() => {
+    page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`);
+    await opened();
+    await page.keyboard.press('Escape');
+    await closed();
+    expect(path()).toBe(`/${SITE_LOCALE}`);
+    expect(await card().isVisible()).toBe(true);
+  });
+
+  it('opens a video in English when the site language lacks it', async() => {
+    page = await createPage(`/${SITE_LOCALE}/${ENGLISH_ONLY}`);
+    await page.waitForSelector('.plyr video');
+    expect(await title()).toContain('Mozambique');
+  });
+
+  it('returns to the catalog with a message when there is no such video', async() => {
+    page = await createPage(`/${SITE_LOCALE}/pub-none_1_VIDEO`);
+    await page.getByText(names.MsgNoContent!).waitFor();
+    await closed();
+    expect(path()).toBe(`/${SITE_LOCALE}`);
+  });
+
+  it('keeps the video when the language does not exist', async() => {
+    page = await createPage(`/xx/${VIDEO_LANK}`);
+    await page.waitForURL(`**/en/${VIDEO_LANK}`);
+    await opened();
+  });
+
+  it('understands the links of the Vue 2 site', async() => {
+    page = await createPage('/#/es');
+    await card().waitFor();
+    expect(path()).toBe('/es');
+  });
+
+  it('asks everything once after a language switch', async() => {
+    page = await createPage(`/${SITE_LOCALE}`);
+    await card().waitFor();
+    const requests: string[] = [];
+    page.on('request', request => {
+      const asked = /\/mediator\/v1\/(.+?)\?/.exec(request.url())?.[1];
+      if (asked) {
+        requests.push(asked);
+      }
+    });
+
+    await page.getByRole('combobox', { name: names.lnkLanguage, exact: true }).fill('English');
+    await page.locator('.v-overlay-container .v-list-item').first().click();
+    await page.getByText('Latest Videos').waitFor();
+    expect(requests.toSorted()).toEqual([
+      'categories/E/LatestVideos',
+      'categories/E/StudioMonthlyPrograms',
+      'categories/E/StudioNewsReports',
+      'categories/E/StudioTalks',
+      'languages/E/all',
+      'translations/E',
+    ]);
+  });
+
+  it('offers to try again when a video does not load', async() => {
+    page = await createPage();
+    const requests = `**/media-items/${SITE_CODE}/**`;
+    await page.route(requests, route => route.abort());
+    await page.goto(url(`/${SITE_LOCALE}/${VIDEO_LANK}`));
+
+    const retry = dialog().getByRole('button', { name: uiStrings[SITE_LOCALE]!.retry });
+    await retry.waitFor();
+    await page.unroute(requests);
+    await retry.click();
+    await page.waitForSelector('.plyr video');
+  });
+});

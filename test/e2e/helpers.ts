@@ -13,6 +13,22 @@ export const VIDEO_LANK = 'pub-ebtv_1_VIDEO';
 export const SITE_LOCALE = 'nl';
 export const SITE_CODE = 'O';
 
+// Empty (E2E_BROWSER_CHANNEL="") falls back to Playwright's bundled Chromium,
+// which has to be installed separately; the default drives the installed Edge.
+const channel = process.env.E2E_BROWSER_CHANNEL ?? 'msedge';
+
+export const browserSetup = {
+  browser: true,
+  browserOptions: {
+    type: 'chromium' as const,
+    launch: {
+      ...(channel ? { channel } : {}),
+      // Playback has to start without a click; the specs drive video.play()
+      args: ['--autoplay-policy=no-user-gesture-required'],
+    },
+  },
+};
+
 export interface PlayerState {
   currentTime: number;
   paused: boolean;

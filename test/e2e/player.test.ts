@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core';
 import { createPage, setup } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  browserSetup,
   clickPlyrControl,
   markMedia,
   pickLanguage,
@@ -15,10 +16,6 @@ import {
   waitForSubtitleTrack,
 } from './helpers';
 
-// Empty (E2E_BROWSER_CHANNEL="") falls back to Playwright's bundled Chromium,
-// which has to be installed separately; the default drives the installed Edge.
-const channel = process.env.E2E_BROWSER_CHANNEL ?? 'msedge';
-
 /**
  * Covers what unit tests structurally cannot: that a subtitle-language switch
  * swaps the <track> on the live media instead of rebuilding the player. It
@@ -29,17 +26,7 @@ const channel = process.env.E2E_BROWSER_CHANNEL ?? 'msedge';
  * the previous one left off.
  */
 describe('video player', async() => {
-  await setup({
-    browser: true,
-    browserOptions: {
-      type: 'chromium',
-      launch: {
-        ...(channel ? { channel } : {}),
-        // Playback has to start without a click; the specs drive video.play()
-        args: ['--autoplay-policy=no-user-gesture-required'],
-      },
-    },
-  });
+  await setup(browserSetup);
 
   let page: Page;
   let names: Record<string, string>;

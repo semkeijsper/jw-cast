@@ -4,9 +4,9 @@ function mediator<T>(path: string, query?: object) {
   return $fetch<T>(`https://b.jw-cdn.org/apis/mediator/v1/${path}`, { query: { clientType: 'www', ...query } });
 }
 
-// The videos of the catalog, by language and key. A category holds them
-// complete, so opening one needs no request
-const catalog = new Map<string, Video>();
+// Every video that came in, by language and key. A category holds its videos
+// complete, so opening one from the catalog needs no request
+const videos = new Map<string, Video>();
 
 /** All languages, with their names written in the language `code`; `-` writes each in its own */
 export async function fetchLanguages(code: string): Promise<Language[]> {
@@ -22,7 +22,7 @@ export async function fetchCategory(code: string, name: string, limit?: number):
   try {
     const { category } = await mediator<{ category: Category }>(`categories/${code}/${name}`, { detailed: 1, limit });
     for (const video of category.media) {
-      catalog.set(`${code}/${video.languageAgnosticNaturalKey}`, video);
+      videos.set(`${code}/${video.languageAgnosticNaturalKey}`, video);
     }
     return category;
   }
@@ -36,9 +36,15 @@ export async function fetchCategory(code: string, name: string, limit?: number):
 
 /** Null when the video does not exist in this language */
 export async function fetchVideo(code: string, lank: string): Promise<Video | null> {
-  return catalog.get(`${code}/${lank}`)
-    ?? (await mediator<{ media: Video[] }>(`media-items/${code}/${encodeURIComponent(lank)}`)).media[0]
-    ?? null;
+  const key = `${code}/${lank}`;
+  if (!videos.has(key)) {
+    const { media } = await mediator<{ media: Video[] }>(`media-items/${code}/${encodeURIComponent(lank)}`);
+    if (!media[0]) {
+      return null;
+    }
+    videos.set(key, media[0]);
+  }
+  return videos.get(key)!;
 }
 
 // 144p exists only as a low-bandwidth fallback; hide it from download/cast pickers

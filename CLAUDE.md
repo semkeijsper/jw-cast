@@ -56,7 +56,7 @@ One plain question, never a code review:
 | Framework | Vue 3 |
 | Language | TypeScript 6 (strict mode) |
 | UI Library | Vuetify 4 via `vuetify-nuxt-module` (sass variables in `app/assets/styles/settings.scss`) |
-| State | Pinia (three composition stores: `language` + `ui` + `playback`) |
+| State | The URL, and two Pinia composition stores: `language` + `playback` |
 | Routing | Vue Router 4 via Nuxt pages/ |
 | Video player | Plyr (dynamic import, client-only) |
 | Chromecast | Google Cast Web Sender SDK (Default Media Receiver) |
@@ -98,9 +98,7 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 
 - **Components:** PascalCase filenames (`VideoDialog.vue`), globally unique
 - **Event handlers:** camelCase prefixed with `on` (`onClickVideo`, `onSelectFile`)
-- **Store mutations:** `set` prefix (`setSiteLanguage`, `setVideoDialog`); higher-level actions are verbs (`openVideo`)
-- **Store locale state vs resolved objects:** locale strings keep plain names (`siteLanguage`, `videoLanguage`, `subtitleLanguage`); the resolved `Language`-object getters carry an `Info` suffix (`siteLanguageInfo`, …) and are typed non-null — no `!` needed at call sites
-- **Dialog state:** `dialog` computed wrapping the store boolean (get/set pattern); the transcript is a *panel*: `transcriptPanel` / `setTranscriptPanel`
+- **Languages:** a `…Language` in the language store is a locale (`siteLanguage`, `videoLanguage`, `subtitleLanguage`); `findLanguage(locale)` gives the `Language`, and `siteCode` is jw.org's code for the site language
 - **CSS classes:** kebab-case; Vuetify utilities (`d-flex`, `align-center`, etc.), as far as `settings.scss` switches them on: there are no colour classes, and only `d-`, `ga-` and `justify-` have variants per screen size
 
 ### Styling
@@ -112,23 +110,25 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 - Responsive breakpoints via `useDisplay()`, which is auto-imported
 - Dark mode follows the device; Vuetify does that by itself
 - Image gradient overlay: `<div class="image-overlay">` inside `<v-img>` with `background: linear-gradient(...)`
-- Video/search result cards: always use the shared `VideoCard.vue` (`src`, `title` props, `click` event) — do not duplicate card markup in consumers
+- Video/search result cards: always use the shared `VideoCard.vue` (`lank`, `src`, `title` props; it links to the video) — do not duplicate card markup in consumers
 
 ### TypeScript
 
 - Strict mode via Nuxt's generated `tsconfig.json`; `typeCheck: true` runs vue-tsc in dev and build
 - No implicit `any`; use `unknown` or proper types
 
-## State Management (Pinia)
+## State Management
 
-- **The saved languages** are in the cookie `app` (`key: 'app'` in `common/language.ts`), as `videoLanguage` and `subtitleLanguage`. **Do not rename the cookie or its fields**: the choices of existing visitors depend on them. The older `jw_videoLanguage` and `jw_subtitleLanguage` cookies are still read as a fallback.
-- **`openVideo(video)`** in `common/ui.ts` is the only way to open a video, for every path.
+- **The URL holds the site language and the open video.** No store or flag repeats them: `languageStore.siteLanguage` reads the route, and `VideoDialog` is open when the route has a `videoId`.
+- **Every fetch from jw.org is a `useAsyncData`** with its inputs in the key, so a late answer never replaces a newer one. Search is the exception. Two calls never share a key with different handlers: Nuxt runs the handler of whichever came first. Show a failure with `<LoadFailed @retry>`.
+- **The saved languages** are in the cookies `jw_videoLanguage` and `jw_subtitleLanguage`, which the live Vue 2 site writes too. **Do not rename them**: the choices of its visitors depend on them. They are empty until somebody chooses. Audio then starts in English and subtitles in the site language.
+- **A dialog holds its own open state** and brings its own button.
 - **`playback.cast`** (`features/cast/playback.ts`) is what the receiver plays. Only `useCast` writes it, and it is `null` when nothing is cast. It carries a `videoKey` (`languageAgnosticNaturalKey`) instead of a `Video`, because a receiver can only hand back a key (see Chromecast).
-- **`playback.position`** is where the selected video is in the local player. It outlives the player, so the next player starts there: that one value is the whole resume mechanism, for reopening, an audio-language switch and the return from a cast.
+- **`playback.position`** is where the selected video is in the local player. It outlives the player, so the next player starts there: that one value is the whole resume mechanism, for reopening, an audio-language switch and the return from a cast. Another video resets it.
 
 ## UI Strings
 
-`config/uiStrings.ts` holds locally-owned shell strings, keyed by **locale** (the `Language.locale` string, e.g. `en`, `nl`, `es`, `cmn_hans` — the same value stored as `siteLanguage`). `languageStore.t(key)` resolves: jw.org API translation → `uiStrings[locale]` → `uiStrings.en` → the key itself. Never hardcode user-facing strings in components — add a key to the dictionary.
+`config/uiStrings.ts` holds locally-owned shell strings, keyed by **locale** (the `Language.locale` string, e.g. `en`, `nl`, `es`, `cmn_hans` — the same value stored as `siteLanguage`). `languageStore.t(key)` resolves: jw.org API translation → `uiStrings[locale]` → `uiStrings.en` → the key itself. It is empty while jw.org's translations are on their way, so that no English shows first. Never hardcode user-facing strings in components — add a key to the dictionary.
 
 **Key overlap with jw.org's translation API.** Many of our keys are *exact jw.org translation-key names* — `lnkSearch`, `btnDownload`, `hdgSubtitles`, `btnPlay`, `btnPlayWithSubtitles`, `btnPlayWithoutSubtitles`, `lnkHome`, `searchResultsCountText`, `noSearchResultsText`, `refineSearchResultsText`. For those, `t()` returns the fetched jw.org translation at runtime for **every** language, so they don't need per-locale entries. (Confirm a jw key exists before relying on this: `GET /translations/E` returns ~160 keys; grep it.)
 
@@ -140,7 +140,7 @@ Consequences for adding a locale block:
 
 **Locale coverage is traffic-driven, not publisher-driven.** Blocks currently cover `en, nl, es, pt, fr, de, it, ja, ko, ru, pl, tl, cmn_hans, da, fi` (~96–97% of actual site users per analytics; Netherlands dominates, then IT/US/BE/CL/CN/DK). When extending, check real analytics — the biggest remaining gap is Hebrew (Israel), which is RTL and needs `isRTL` layout work. Language → jw `code`/`locale` mapping comes from `GET /languages/E/all` (e.g. Spanish=`S`/`es`, Portuguese-Brazil=`T`/`pt`, Chinese-Mandarin-Simplified=`CHS`/`cmn_hans`).
 
-Note: the Guide button resolves specially in `app.vue` (`uiStrings[locale]?.guide ?? translations.lnkHelpView ?? uiStrings.en.guide`) — a bespoke `guide` entry wins over jw's `lnkHelpView`.
+Note: the Guide button resolves specially in `TutorialDialog.vue` (`uiStrings[locale]?.guide ?? translations.lnkHelpView ?? uiStrings.en.guide`) — a bespoke `guide` entry wins over jw's `lnkHelpView`.
 
 ### Text on the screen
 
@@ -152,12 +152,14 @@ Note: the Guide button resolves specially in `app.vue` (`uiStrings[locale]?.guid
 
 ## Routing
 
-- `pages/index.vue` — redirects to `/:browserLanguage` or `/nl`
-- `pages/[language]/[[videoId]].vue` — main page; `videoId` is optional
+- `pages/index.vue` — redirects to the language that `common/startLanguage.ts` picks: the one in a link of the Vue 2 site (`/#/es`), or else that of the browser
+- `pages/[language]/[[videoId]].vue` — main page; `videoId` is optional and holds a `languageAgnosticNaturalKey`
 
-When a video is opened (by clicking a card or from URL), the route becomes `/:language/:languageAgnosticNaturalKey`; closing the dialog pops back to `/:language`. This URL sync has a **single owner**: `common/useVideoRoute.ts`, called from the page. Do not push/pop video routes anywhere else.
+A video opens through a link to `/:language/:videoId` (`{ params: { videoId } }`), and closes by going back, or to `/:language` when the visit started at the video. `VideoDialog` has `:close-on-back="false"`, because Vuetify would otherwise cancel the Back that closes it.
 
-The page validates unknown locales after fetching the full language list (redirect to `/en`) and shows a retry alert if the initial language/translation fetches fail.
+- A language that jw.org does not have becomes `/en`, with the same video.
+- A video that the site language lacks opens in English. One that does not exist returns to the catalog with a message.
+- `config/languages.ts` has the codes of the supported languages, so that their catalog does not wait for jw.org's list. The code of any other language comes from the list `-`.
 
 ## SEO / Prerendering
 
@@ -172,16 +174,16 @@ The app stays `ssr: false`, but `nitro.prerender.routes` emits a static HTML she
 
 ## API Integration
 
-All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, for search and its token, `features/search/searchApi.ts`. No other file holds an API address.
+All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, for search and its token, `features/search/searchApi.ts`. No other file holds an API address. A category holds complete videos, so `fetchVideo` asks nothing for a video that already came in.
 
 ## Video Player
 
 `features/player/VideoDialog.vue` is a thin orchestrator; the moving parts live in composables next to it:
 
 - `usePlyrPlayer(host, source)` — one rule: while there is a host element and a `source.media`, a Plyr instance plays it from `playback.position`; when either changes the instance is destroyed and, if both are still there, built again. `VideoDialog` passes `media` as `null` whenever nothing should play locally (dialog closed, media loading, video being cast), so the dialog has no player watchers of its own. The `<video>` is created by the composable inside a Vue-owned host `<div>`, because Plyr rewraps and replaces the element it is given. The one change that does **not** rebuild is a subtitle-language switch, which swaps the `<track>` on the live media (the e2e suite guards this). Also owns the injected transcript control, the fullscreen Escape capture and rotate-to-fullscreen. On `smAndDown` the controls array omits the `volume` slider (keeping mute) so the seek bar has room.
-- `useMediaItems()` — fetches the audio-language and subtitle-language media items, refetches on video/language changes, exposes `captionUrl`/`subtitleUrl`.
+- `useMediaItems()` — the video in the URL, fetched separately in the site language (title), the audio language (files) and the subtitle language. A language that the video lacks is replaced for that video only, and the saved choice stays.
 
-Mobile ergonomics: the dialog auto-enters fullscreen when the device rotates to landscape while a video is playing (and exits on rotation back to portrait); the transcript panel has a full-screen expand toggle (`transcriptExpanded`) that hides the player row and the dialog toolbar so you can read along while casting.
+Mobile ergonomics: the dialog auto-enters fullscreen when the device rotates to landscape while a video is playing (and exits on rotation back to portrait); the transcript panel has a full-screen expand toggle (`transcript` is `'expanded'`) that hides the player row and the dialog toolbar so you can read along while casting.
 
 ## Chromecast
 
@@ -217,7 +219,7 @@ Failures set `castError` (rendered by `CastErrorSnackbar.vue`) and log to the co
 - Sort (relevance / newest / oldest) and new queries reset to `offset 0` + clear `results` (debounced 400ms).
 - Stale responses are discarded via a latest-wins request id.
 - JWT is fetched lazily on first dialog open and refreshed on 401 with a single bounded retry.
-- Pasted jw.org finder / media-items links open the video directly; failures surface the error alert.
+- Pasted jw.org finder / media-items links open the video directly; a link without a video surfaces the error alert.
 - Failed searches show a `v-alert`; zero results show the localized `noSearchResultsText` + `refineSearchResultsText`.
 
 ## Testing
@@ -225,7 +227,7 @@ Failures set `castError` (rendered by `CastErrorSnackbar.vue`) and log to the co
 Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three projects so the fast pure-function specs don't pay the Nuxt-runtime cost:
 
 - **`unit`** (`test/unit/`) — plain Node environment, `~`/`@` aliased to `app/`. Pure functions only: `parseVtt`, `formatTime`, `downloadableFiles`, `languageLabel`, `parseVideoLink`/`sortKeyOf`, `activeCueIndex`/`highlightSegments`.
-- **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Pinia store specs (`ui`, `language`) and component specs via `mountSuspended` (`VideoCard`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
+- **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Specs of the language store and the composables, and component specs via `mountSuspended` (`VideoCard`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
 - **`e2e`** (`test/e2e/`) — see below.
 
 `unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into a `.ts` file of its own so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchLink.ts` and `transcript.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom, so filter/search interactions are covered by unit tests, not by mounting.
@@ -310,6 +312,6 @@ So: **keep staging-specific behavior in the workflow, never in a commit.** The m
 - **Do not add another test framework** — Vitest (via `@nuxt/test-utils`) is the standard; add specs to `test/unit`, `test/nuxt` or `test/e2e`. In particular don't add `@playwright/test`: the browser suite runs Playwright *through* Vitest
 - **Do not inline API URLs in components** — add or reuse a wrapper (see API Integration)
 - **Do not hardcode user-facing strings** — use `languageStore.t(key)` + `config/uiStrings.ts`
-- **Do not rename the persisted store fields or the `'app'` persist key** (see State Management)
+- **Do not rename the language cookies** (see State Management)
 - **Do not downgrade to Vue 2 / Vuetify 2** — this is a Vue 3 / Vuetify 4 project
 - **Do not add SSR** — the app is intentionally client-side only (`ssr: false`)

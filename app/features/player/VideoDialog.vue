@@ -140,7 +140,7 @@
             v-if="!landscapeMobile"
             v-model="transcript"
             :loading="subtitleLoading"
-            :subtitle-url="subtitleUrl"
+            :subtitle-url="videoMedia && subtitleUrl"
           />
         </v-card-actions>
       </v-card-text>
