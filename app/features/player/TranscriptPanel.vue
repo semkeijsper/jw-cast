@@ -29,7 +29,7 @@
     <div v-if="shownCues.length === 0" class="d-flex flex-grow-1 align-center justify-center pa-4">
       <v-progress-circular v-if="status === 'pending'" color="primary" indeterminate />
       <LoadFailed v-else-if="error" @retry="refresh()" />
-      <span v-else class="text-medium-emphasis">{{ languageStore.t(cues.length > 0 ? 'noResults' : 'noTranscript') }}</span>
+      <span v-else class="text-center text-medium-emphasis">{{ languageStore.t(cues.length > 0 ? 'noSearchResultsText' : 'MsgNoContent') }}</span>
     </div>
 
     <div

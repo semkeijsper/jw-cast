@@ -5,6 +5,7 @@
     :key="model"
     :aria-label="label"
     :error="failed"
+    hide-no-data
     :item-title="languageLabel"
     item-value="locale"
     :items="items"

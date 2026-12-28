@@ -21,7 +21,7 @@
         :disabled="!subtitleUrl"
         :href="subtitleUrl ?? undefined"
         :prepend-icon="mdiDownload"
-        :title="`${languageStore.t('hdgSubtitles')} (.vtt)`"
+        :title="`${languageStore.t('lblSubtitles')} (.vtt)`"
       />
 
       <v-divider class="my-1" />

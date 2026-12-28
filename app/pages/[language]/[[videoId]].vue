@@ -2,7 +2,7 @@
   <v-container>
     <!-- The zero-width character keeps the height while the title loads -->
     <h1 class="text-display-medium font-weight-bold mt-3">
-      {{ languageStore.translations.hdgVideos || '\u200D' }}
+      {{ languageStore.t('hdgVideos') || '\u200D' }}
     </h1>
 
     <v-row class="mt-4 mb-8">
@@ -34,7 +34,7 @@
 
 <script setup lang="ts">
 import { mdiTranslate } from '@mdi/js';
-import { htmlLangOf, seoFor, SITE_URL } from '~/config/seoMeta';
+import { langTag } from '~/config/locales';
 
 // One page for every language and video: with a page per address, opening a
 // video would build the catalog again
@@ -56,20 +56,9 @@ watch(() => languageStore.isUnknown, unknown => {
   }
 }, { immediate: true });
 
-// Keeps title/meta in sync on client-side language switches; the prerendered
-// shells carry the same values for crawlers (build/prerender-seo.ts)
-const seo = computed(() => seoFor(languageStore.siteLanguage));
-const url = computed(() => `${SITE_URL}/${languageStore.siteLanguage}`);
-
+// The tags for search engines are in the page itself (build/page-head.ts)
 useHead({
-  title: () => seo.value.title,
-  htmlAttrs: { lang: () => htmlLangOf(languageStore.siteLanguage) },
-  meta: [
-    { name: 'description', content: () => seo.value.description },
-    { property: 'og:title', content: () => seo.value.title },
-    { property: 'og:description', content: () => seo.value.description },
-    { property: 'og:url', content: url },
-  ],
-  link: [{ rel: 'canonical', href: url }],
+  title: () => languageStore.t('title'),
+  htmlAttrs: { lang: () => langTag(languageStore.siteLanguage) },
 });
 </script>

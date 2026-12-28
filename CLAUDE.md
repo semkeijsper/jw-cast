@@ -126,18 +126,16 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 
 ## UI Strings
 
-`config/uiStrings.ts` holds locally-owned shell strings, keyed by **locale** (the `Language.locale` string, e.g. `en`, `nl`, `es`, `cmn_hans` — the same value stored as `siteLanguage`). `languageStore.t(key)` resolves: jw.org API translation → `uiStrings[locale]` → `uiStrings.en` → the key itself. It is empty while jw.org's translations are on their way, so that no English shows first. Never hardcode user-facing strings in components — add a key to the dictionary.
+`config/locales.ts` has one block per language that the site is translated into: its jw.org code and name, our own texts, and the title and description for search engines.
 
-**Key overlap with jw.org's translation API.** Many of our keys are *exact jw.org translation-key names* — `lnkSearch`, `btnDownload`, `hdgSubtitles`, `btnPlay`, `btnPlayWithSubtitles`, `btnPlayWithoutSubtitles`, `lnkHome`, `searchResultsCountText`, `noSearchResultsText`, `refineSearchResultsText`. For those, `t()` returns the fetched jw.org translation at runtime for **every** language, so they don't need per-locale entries. (Confirm a jw key exists before relying on this: `GET /translations/E` returns ~160 keys; grep it.)
+- `languageStore.t(key)` gives our own text, or else jw.org's from `GET /translations/<code>`, or else the English one. Never hardcode a text in a component.
+- **Look for a jw.org text first.** Its keys go in `jwTexts` with jw.org's English text. Only what jw.org lacks goes in `OwnTexts`, in every language.
+- A mistyped key or a missing text fails the type check. `test/unit/locales.test.ts` fails on a text that nothing uses, and the browser suite on a key that jw.org dropped.
+- jw.org's `hdg…` and `ttl…` keys are headings of its own pages and can mean something else in another language: check the 15 languages before using one.
+- jw.org's placeholders look like `%1$s`; `t()` leaves them in.
+- The guide (`config/tutorialSteps.ts`) and the WhatsApp channels are in Dutch and English only.
 
-Consequences for adding a locale block:
-- **`en` is the fallback of last resort and MUST stay complete** — including the jw-overlap keys above. If the translations fetch fails, `en` is all that's left; a missing key would render the raw key string.
-- **Every other locale block only carries what jw.org does NOT provide**: the bespoke shell copy (`guide`, `searchPlaceholder`, `searchFailed`, `loadFailed`, `retry`, `noTranscript`, `noResults`, `transcript`, `copy`). Do not re-add jw-overlap keys to non-`en` blocks — they're redundant (runtime covers them, `en` covers failure).
-- jw's positional placeholders are Java-style `%1$s`; `t()` does **no** interpolation — components substitute.
-
-**Locale coverage is traffic-driven, not publisher-driven.** Blocks currently cover `en, nl, es, pt, fr, de, it, ja, ko, ru, pl, tl, cmn_hans, da, fi` (~96–97% of actual site users per analytics; Netherlands dominates, then IT/US/BE/CL/CN/DK). When extending, check real analytics — the biggest remaining gap is Hebrew (Israel), which is RTL and needs `isRTL` layout work. Language → jw `code`/`locale` mapping comes from `GET /languages/E/all` (e.g. Spanish=`S`/`es`, Portuguese-Brazil=`T`/`pt`, Chinese-Mandarin-Simplified=`CHS`/`cmn_hans`).
-
-Note: the Guide button resolves specially in `TutorialDialog.vue` (`uiStrings[locale]?.guide ?? translations.lnkHelpView ?? uiStrings.en.guide`) — a bespoke `guide` entry wins over jw's `lnkHelpView`.
+A block gives a language a page, a sitemap entry and links from the other languages by itself. Pick languages by the site's own statistics: the 15 cover about 96% of its visitors, and Hebrew is the largest one missing, which needs a right-to-left layout. Every other language of jw.org works too, with English for our own texts.
 
 ### Text on the screen
 
@@ -160,14 +158,10 @@ A video opens through a link to `/:language/:videoId` (`{ params: { videoId } }`
 
 ## SEO / Prerendering
 
-The app stays `ssr: false`, but `nitro.prerender.routes` emits a static HTML shell per language route (`/`, plus the locales in `prerenderLocales`, kept in sync with `public/sitemap.xml`). Point of this is **not** rendered content — with `ssr: false` the shells contain no markup and page-level `useHead` never runs. It is that GitHub Pages answers `/:language` with a real 200 + full head instead of falling through to `public/404.html`, which carries no meta at all. Social crawlers (WhatsApp, Facebook, X) never execute JS, so without a shell a shared deep link has no preview.
+Search engines and link previews get a real page per language (`/`, `/nl`, …), made at build time. It has no content, because the app renders in the browser: it is there for the 200 and the tags in its head.
 
-- `config/seoMeta.ts` — locale-keyed `{ title, description }`, `SITE_URL`, `prerenderLocales`, `htmlLangOf` (locale → BCP 47, e.g. `cmn_hans` → `zh-hans`). Locales without an entry fall back to `en`. **No `~`/`@` imports** — nuxt.config loads this file outside the app's alias resolution. `SITE_URL` reads `process.env.NUXT_PUBLIC_SITE_URL` (see Staging).
-- `build/prerender-seo.ts` — `applyPrerenderSeo(html, route, base)`, called from the `prerender:generate` nitro hook in `nuxt.config.ts`. Rewrites `<title>`, description, `og:*`/`twitter:*`, `<html lang>`, canonical and hreflang alternates per locale. Strips `base` off the route before reading the locale (staging routes arrive as `/jw-cast-staging/nl`). Skips `/200.html` (fallback shell — a pinned canonical would be wrong) and treats `/index.html` as `/` (nitro prerenders the root twice; the second pass would otherwise overwrite the patched file).
-- Prerender routes are built as `` `${baseURL}${locale}` `` — nitro fetches them origin-absolute, so without the base the app just redirects and nitro saves a redirect stub instead of a shell.
-- The page (`[language]/[[videoId]].vue`) sets the same values via `useHead` so client-side language switches stay in sync.
-- Video routes are deliberately **not** prerendered: unbounded, and the content is jw.org's canonical material.
-- **Four lists are kept identical:** `prerenderLocales`, the `seoMeta` blocks, `config/uiStrings.ts` blocks, and `public/sitemap.xml`. A locale is only advertised once it has real translated copy — no half-supported locales getting English meta. Adding one means all four, plus a `bcp47` entry in `seoMeta.ts` if the locale isn't already a valid BCP 47 tag. Locales outside the set still route and work at runtime (jw.org supplies the content strings); they just get no shell, no sitemap entry, and English `seoMeta` fallback.
+- `build/page-head.ts` adds the tags that differ per language and writes the sitemap. Tags that are the same everywhere are in `nuxt.config.ts`; the page itself only sets the title and `<html lang>`.
+- Videos have no page of their own: there are too many, and the content is jw.org's.
 
 ## API Integration
 
@@ -282,7 +276,7 @@ The staging workflow lives in *this* repo (so the mirror needs no commits of its
 | Difference | How |
 |---|---|
 | Served from `/jw-cast-staging/`, not `/` | `NUXT_APP_BASE_URL` — feeds `app.baseURL`, the head `link` hrefs, the 404 restore script, and the prerender routes |
-| Canonical/OG point at the staging origin | `NUXT_PUBLIC_SITE_URL` — read by `config/seoMeta.ts` (which otherwise defaults to `https://jwcast.semdev.nl`, the future production origin); mirrored into `vite.define` so the client bundle sees it too (`process.env` is an empty shim in the browser) |
+| Links in the page heads point at staging | `NUXT_PUBLIC_SITE_URL`, read by `build/page-head.ts` |
 | No custom domain | `rm .output/public/CNAME` — `public/CNAME` still holds `jwcast.semdev.nl` for the eventual cutover |
 | Extra path segment in 404 fallback | `sed` `pathSegmentsToKeep` 0 → 1 |
 | Kept out of search results | `robots.txt` `Disallow: /`, sitemap removed, `robots` meta sed to `noindex, nofollow` |
@@ -303,7 +297,7 @@ So: **keep staging-specific behavior in the workflow, never in a commit.** The m
 - **Do not add Vuex** — the project uses Pinia
 - **Do not add another test framework** — Vitest (via `@nuxt/test-utils`) is the standard; add specs to `test/unit`, `test/nuxt` or `test/e2e`. In particular don't add `@playwright/test`: the browser suite runs Playwright *through* Vitest
 - **Do not inline API URLs in components** — add or reuse a wrapper (see API Integration)
-- **Do not hardcode user-facing strings** — use `languageStore.t(key)` + `config/uiStrings.ts`
+- **Do not hardcode user-facing strings** — use `languageStore.t(key)` + `config/locales.ts`
 - **Do not rename the language cookies** (see State Management)
 - **Do not downgrade to Vue 2 / Vuetify 2** — this is a Vue 3 / Vuetify 4 project
 - **Do not add SSR** — the app is intentionally client-side only (`ssr: false`)

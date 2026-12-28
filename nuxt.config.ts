@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { prerenderLocales, seoFor, SITE_URL } from './app/config/seoMeta';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { flattenLayers } from './build/flatten-layers';
-import { applyPrerenderSeo } from './build/prerender-seo';
+import { addHead, pages, sitemap, siteUrl } from './build/page-head';
 
 const theme = {
   themes: {
@@ -12,12 +11,8 @@ const theme = {
 
 const field = { density: 'compact', hideDetails: 'auto', variant: 'outlined' } as const;
 
-const defaultSeo = seoFor('en');
-
-// Production is a custom domain served at "/"; the staging deploy is a GitHub Pages
-// project page under "/jw-cast-staging/" and sets these two vars in CI.
+// Staging is a project page of GitHub, under /jw-cast-staging/
 const baseURL = process.env.NUXT_APP_BASE_URL || '/';
-const siteUrlEnv = process.env.NUXT_PUBLIC_SITE_URL || '';
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-07-23',
@@ -54,33 +49,14 @@ export default defineNuxtConfig({
 
     // GitHub Pages SPA: handle history-mode routing via 404.html redirect
     head: {
-      title: defaultSeo.title,
+      // build/page-head.ts adds the tags that differ per language
       meta: [
-        { charset: 'utf8' },
-        { name: 'viewport', content: 'width=device-width, initial-scale=1.0' },
         { name: 'google', content: 'notranslate' },
-        { name: 'title', content: defaultSeo.title },
-        { name: 'description', content: defaultSeo.description },
-        // Social previews: WhatsApp/Facebook/X crawlers never run JS, so these must be
-        // in the served HTML. Per-locale values are patched in by build/prerender-seo.ts.
         { property: 'og:type', content: 'website' },
         { property: 'og:site_name', content: 'JW Cast' },
-        { property: 'og:url', content: SITE_URL },
-        { property: 'og:title', content: defaultSeo.title },
-        { property: 'og:description', content: defaultSeo.description },
-        { property: 'og:image', content: `${SITE_URL}/assets/android-chrome-256x256.png` },
-        { property: 'og:image:width', content: '256' },
-        { property: 'og:image:height', content: '256' },
-        { property: 'og:locale', content: 'en' },
+        { property: 'og:image', content: `${siteUrl}/assets/android-chrome-256x256.png` },
         { name: 'twitter:card', content: 'summary' },
-        { name: 'twitter:title', content: defaultSeo.title },
-        { name: 'twitter:description', content: defaultSeo.description },
-        { name: 'twitter:image', content: `${SITE_URL}/assets/android-chrome-256x256.png` },
-        {
-          name: 'keywords',
-          content:
-            'jw.org subtitles, jw.org chromecast subtitles, jw.org download subtitles, jw cast, jw-cast, jw.org ondertiteling, jw ondertiteling, jehovah\'s witnesses convention subtitles',
-        },
+        // The staging workflow replaces this one
         { name: 'robots', content: 'index, follow' },
       ],
       // baseURL ends in "/", so these resolve to /assets/… in production and to
@@ -90,7 +66,6 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/png', sizes: '32x32', href: `${baseURL}assets/favicon-32x32.png` },
         { rel: 'icon', type: 'image/png', sizes: '16x16', href: `${baseURL}assets/favicon-16x16.png` },
         { rel: 'manifest', href: `${baseURL}assets/site.webmanifest` },
-        { rel: 'mask-icon', href: `${baseURL}assets/safari-pinned-tab.svg`, color: '#4a6da7' },
         { rel: 'shortcut icon', href: `${baseURL}favicon.ico` },
       ],
       script: [
@@ -157,13 +132,11 @@ export default defineNuxtConfig({
 
   nitro: {
     prerender: {
-      // Static shells per language route so GitHub Pages answers /:language with a
-      // real 200 + meta instead of falling through to public/404.html.
-      crawlLinks: false,
-      // Routes are origin-absolute, so they carry the baseURL — without it the app
-      // redirects /:locale to the based path and nitro saves a redirect stub instead
-      // of a shell.
-      routes: [baseURL, ...prerenderLocales.map(locale => `${baseURL}${locale}`)],
+      // With a page of its own, GitHub answers a language with 200 and with tags
+      // for search engines and link previews, which run no JavaScript
+      routes: pages.map(page => `${baseURL}${page}`),
+      // `nl.html`, because GitHub sends `/nl` on to `/nl/` for `nl/index.html`
+      autoSubfolderIndex: false,
     },
   },
 
@@ -173,11 +146,13 @@ export default defineNuxtConfig({
   hooks: {
     'nitro:init'(nitro) {
       nitro.hooks.hook('prerender:generate', route => {
-        if (typeof route.contents !== 'string' || !route.fileName?.endsWith('.html')) {
-          return;
+        if (route.fileName?.endsWith('.html')) {
+          route.contents = addHead(route.contents!, route.route);
         }
-        route.contents = applyPrerenderSeo(route.contents, route.route, baseURL);
       });
+    },
+    'nitro:build:public-assets'(nitro) {
+      writeFileSync(`${nitro.options.output.publicDir}/sitemap.xml`, sitemap());
     },
   },
 
@@ -203,13 +178,6 @@ export default defineNuxtConfig({
       target: 'chrome85',
       // The layers can only be flattened with all of them in one file
       cssCodeSplit: false,
-    },
-
-    define: {
-      // config/seoMeta.ts reads this to build canonical/OG URLs. It runs both at
-      // build time (nuxt.config, build/prerender-seo.ts) and in the client bundle,
-      // where process.env is an empty shim — so inline the value for the client.
-      'process.env.NUXT_PUBLIC_SITE_URL': JSON.stringify(siteUrlEnv),
     },
 
     optimizeDeps: { include: ['plyr'] },

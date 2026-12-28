@@ -2,7 +2,7 @@ import type { Pinia } from 'pinia';
 import type { Page } from 'playwright-core';
 import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { uiStrings } from '~/config/uiStrings';
+import { locales } from '~/config/locales';
 import {
   browserSetup,
   clickPlyrControl,
@@ -20,7 +20,7 @@ import {
 } from './helpers';
 
 const CAPTIONS_BUTTON = '.plyr__control[data-plyr="captions"]';
-const transcriptName = uiStrings[SITE_LOCALE]!.transcript!;
+const transcriptName = locales[SITE_LOCALE]!.transcript;
 
 /**
  * Covers what unit tests structurally cannot: that a subtitle-language switch
@@ -68,7 +68,7 @@ describe('video player', async() => {
   const leftFullscreen = () => page.waitForSelector('.fullscreen', { state: 'detached' });
 
   const switchAudio = async(locale: string) => {
-    await pickLanguage(page, names.ttlAudio!, labels[locale]!);
+    await pickLanguage(page, names.btnSearchFilterAudio!, labels[locale]!);
     await page.waitForSelector(`.plyr track[kind="captions"][srclang="${locale}"]`, { state: 'attached' });
     await waitForData(page);
   };
@@ -95,7 +95,7 @@ describe('video player', async() => {
     const before = await playerState(page);
     expect(before.trackEls).toContain(`subtitles:${SITE_LOCALE}`);
 
-    await pickLanguage(page, names.hdgSubtitles!, labels.es!);
+    await pickLanguage(page, names.lblSubtitles!, labels.es!);
     await waitForSubtitleTrack(page, 'es');
     await waitForCues(page, 'es');
 
@@ -109,7 +109,7 @@ describe('video player', async() => {
   });
 
   it('drops the track for a language that has no subtitles, still without reloading', async() => {
-    await pickLanguage(page, names.hdgSubtitles!, noSubtitleLanguage);
+    await pickLanguage(page, names.lblSubtitles!, noSubtitleLanguage);
     await waitForSubtitleTrack(page, null);
 
     const after = await playerState(page);
@@ -119,7 +119,7 @@ describe('video player', async() => {
   });
 
   it('re-activates cues when switching back to a language that has them', async() => {
-    await pickLanguage(page, names.hdgSubtitles!, labels[SITE_LOCALE]!);
+    await pickLanguage(page, names.lblSubtitles!, labels[SITE_LOCALE]!);
     await waitForSubtitleTrack(page, SITE_LOCALE);
     await waitForCues(page, SITE_LOCALE);
 
@@ -137,7 +137,7 @@ describe('video player', async() => {
       { timeout: 10_000 },
     );
 
-    await pickLanguage(page, names.hdgSubtitles!, labels.es!);
+    await pickLanguage(page, names.lblSubtitles!, labels.es!);
     await waitForSubtitleTrack(page, 'es');
 
     const off = await playerState(page);
@@ -308,7 +308,7 @@ describe('video player', async() => {
     await seek(30);
     await page.waitForFunction(() => document.querySelector('.plyr__captions')!.textContent!.trim());
 
-    await pickLanguage(page, names.hdgSubtitles!, labels.es!);
+    await pickLanguage(page, names.lblSubtitles!, labels.es!);
     await waitForSubtitleTrack(page, 'es');
     await page.waitForFunction(() => !document.querySelector('.plyr__captions')!.textContent!.trim(), null, { timeout: 10_000 });
   });

@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { uiStrings } from '~/config/uiStrings';
+import { locales } from '~/config/locales';
 import { browserSetup, pickLanguage, resolveNames, SITE_CODE, SITE_LOCALE, VIDEO_LANK } from './helpers';
 
 /** An item of March 2019 that jw.org has in English alone */
@@ -125,7 +125,7 @@ describe('the address', async() => {
     await page.route(requests, route => route.abort());
     await page.goto(url(`/${SITE_LOCALE}/${VIDEO_LANK}`));
 
-    const retry = dialog().getByRole('button', { name: uiStrings[SITE_LOCALE]!.retry });
+    const retry = dialog().getByRole('button', { name: locales[SITE_LOCALE]!.retry });
     await retry.waitFor();
     await page.unroute(requests);
     await retry.click();

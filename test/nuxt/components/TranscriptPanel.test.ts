@@ -1,7 +1,7 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { uiStrings } from '~/config/uiStrings';
+import { locales } from '~/config/locales';
 import TranscriptPanel from '~/features/player/TranscriptPanel.vue';
 
 const VTT = `WEBVTT
@@ -84,7 +84,7 @@ describe('TranscriptPanel', () => {
     expect(wrapper.findAll('mark').map(mark => mark.text())).toEqual(['(b']);
 
     await search.setValue('delta');
-    expect(wrapper.text()).toContain(uiStrings.en!.noResults);
+    expect(wrapper.text()).toContain(locales.en.noSearchResultsText);
 
     // What the field gives when it is cleared
     await search.setValue(null);
