@@ -123,9 +123,12 @@ export function playerState(page: Page) {
 /** Picks an option in the language field called `name` */
 export async function pickLanguage(page: Page, name: string, label: string) {
   const input = page.getByRole('combobox', { name, exact: true });
+  const options = page.locator('.v-overlay-container .v-list-item');
   await input.click();
-  await input.fill(label);
-  const option = page.locator('.v-overlay-container .v-list-item', { hasText: label }).first();
+  await options.first().waitFor();
+  // Not fill(), which empties the field first
+  await page.keyboard.type(label);
+  const option = options.filter({ hasText: label }).first();
   await option.waitFor({ state: 'visible', timeout: 15_000 });
   await option.click();
   // Let the media-item fetch and the resulting track swap start

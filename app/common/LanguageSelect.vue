@@ -11,6 +11,7 @@
     :messages="(failed ? languageStore.t('loadFailed') : message) ?? []"
     :model-value="model"
     :prepend-icon="icon"
+    @focusin="onFocus"
     @update:model-value="onSelect"
   >
     <template #no-data>
@@ -42,6 +43,12 @@ const emit = defineEmits<{ retry: [] }>();
 
 const languageStore = useLanguageStore();
 const model = defineModel<string>();
+
+// Vuetify puts the last choice in the field as text, and typing has to replace
+// it. A frame later, because a click puts the cursor somewhere first
+function onFocus({ target }: FocusEvent) {
+  requestAnimationFrame(() => (target as HTMLInputElement).select());
+}
 
 // Emptying the text field gives null; the last choice stays then
 function onSelect(locale: string | null) {

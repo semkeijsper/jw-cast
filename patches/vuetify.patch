@@ -1,0 +1,26 @@
+diff --git a/lib/components/VInput/InputIcon.js b/lib/components/VInput/InputIcon.js
+index 1b9f1f75b84124fe8525a6d49f9663d2c716933c..484e5f0fd5a39921232d2e4bb9a8ccb69306436a 100644
+--- a/lib/components/VInput/InputIcon.js
++++ b/lib/components/VInput/InputIcon.js
+@@ -31,7 +31,7 @@ export function useInputIcon(props) {
+       "icon": props[`${name}Icon`],
+       "aria-label": label,
+       "onClick": listener,
+-      "onKeydown": onKeydown,
++      "onKeydown": listener && onKeydown,
+       "color": color
+     }, attrs), null);
+   }
+diff --git a/lib/util/helpers.js b/lib/util/helpers.js
+index 71292bf7621a5fd928f2013eefc5ff903c813a1f..e6ebe2e31cb0a08f0d759fe2b3746ca0c7f3b111 100644
+--- a/lib/util/helpers.js
++++ b/lib/util/helpers.js
+@@ -389,7 +389,7 @@ export function callEvent(handler, ...args) {
+   }
+ }
+ export function focusableChildren(el, filterByTabIndex = true) {
+-  const targets = ['button', '[href]', 'input:not([type="hidden"])', 'select', 'textarea', 'details:not(:has(> summary))', 'details > summary', '[tabindex]', '[contenteditable]:not([contenteditable="false"])', 'audio[controls]', 'video[controls]'].map(s => `${s}${filterByTabIndex ? ':not([tabindex="-1"])' : ''}:not([disabled], [inert])`).join(', ');
++  const targets = ['button', '[href]', 'input:not([type="hidden"])', 'select', 'textarea', 'details > summary', '[tabindex]', '[contenteditable]:not([contenteditable="false"])', 'audio[controls]', 'video[controls]'].map(s => `${s}${filterByTabIndex ? ':not([tabindex="-1"])' : ''}:not([disabled]):not([inert])`).join(', ');
+   let elements;
+   try {
+     elements = [...el.querySelectorAll(targets)];
