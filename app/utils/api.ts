@@ -50,3 +50,7 @@ export function fetchToken(): Promise<string> {
 export function downloadableFiles(video: Video | null): MediaFile[] {
   return video?.files.filter(f => f.label !== '144p') ?? [];
 }
+
+export function bestFile(video: Video | null): MediaFile | undefined {
+  return downloadableFiles(video).at(-1);
+}

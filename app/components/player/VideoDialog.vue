@@ -41,9 +41,9 @@
           }"
         >
           <v-responsive :aspect-ratio="16 / 9" class="player-frame">
-            <!-- Exclusive playback: while casting, the local player makes way
-                 for a placeholder; CastBar has the controls -->
-            <div v-if="!cast" ref="playerHost" class="player-host" />
+            <!-- A connected TV is where videos play: the local player makes
+                 way for a placeholder, and CastBar has the controls -->
+            <div v-if="!onTv" ref="playerHost" class="player-host" />
 
             <v-img
               v-else
@@ -56,7 +56,18 @@
                 <v-progress-circular v-if="cast?.loading" color="white" indeterminate size="48" />
 
                 <template v-else>
-                  <v-icon color="white" size="56">mdi-cast-connected</v-icon>
+                  <v-icon v-if="cast" color="white" size="56">mdi-cast-connected</v-icon>
+
+                  <v-btn
+                    v-else
+                    :aria-label="languageStore.t('btnPlay')"
+                    color="primary"
+                    icon="mdi-play"
+                    :loading="subtitleLoading"
+                    size="x-large"
+                    @click="onPlayOnTv"
+                  />
+
                   <span v-if="castDeviceName" class="mt-2 text-body-1 text-white">{{ castDeviceName }}</span>
                 </template>
               </div>
@@ -155,7 +166,7 @@ const transcriptMobileOpen = computed(
 );
 
 const playback = usePlaybackStore();
-const { castDeviceName, seekTo: castSeekTo } = useCast();
+const { castDeviceName, isConnected, castMedia, seekTo: castSeekTo } = useCast();
 
 const playerHost = ref<HTMLElement | null>(null);
 
@@ -171,11 +182,19 @@ const {
   subtitleUnavailable,
 } = useMediaItems();
 
-// The cast session is global (one device). This dialog follows it only while
-// it plays the video shown here; any other video plays locally.
+// The cast session is global (one device). This dialog follows its playback
+// only while it plays the video shown here.
 const cast = computed(() =>
   playback.cast?.videoKey === uiStore.selectedVideo?.languageAgnosticNaturalKey ? playback.cast : null,
 );
+const onTv = computed(() => isConnected.value || !!cast.value);
+
+function onPlayOnTv() {
+  const file = bestFile(videoMedia.value);
+  if (file && uiStore.selectedVideo) {
+    castMedia(file.progressiveDownloadURL, uiStore.selectedVideo, subtitleUrl.value);
+  }
+}
 const transcriptTime = computed(() => cast.value?.position ?? playback.position);
 
 function onSeekTranscript(seconds: number) {
@@ -226,7 +245,7 @@ const videoPoster = computed(
 );
 
 const { seekTo: playerSeekTo } = usePlyrPlayer(playerHost, {
-  media: computed(() => (dialog.value && !cast.value ? videoMedia.value : null)),
+  media: computed(() => (dialog.value && !onTv.value ? videoMedia.value : null)),
   captionUrl,
   subtitleUrl,
   poster: videoPoster,

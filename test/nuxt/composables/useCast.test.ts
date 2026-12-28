@@ -35,6 +35,7 @@ const sdk = {
   sendMessage: vi.fn(async (_namespace: string, _message: unknown) => {}),
   setOptions: vi.fn(),
   requestSessionById: vi.fn(),
+  endCurrentSession: vi.fn(),
   seek: vi.fn(),
   start(state = 'SESSION_STARTED') {
     this.session = {
@@ -61,9 +62,8 @@ function installSdk() {
         getInstance: () => ({
           setOptions: sdk.setOptions,
           requestSession: () => sdk.requestSession(),
-          requestSessionById: (id: string) => sdk.requestSessionById(id),
           getCurrentSession: () => sdk.session,
-          endCurrentSession: () => sdk.end(),
+          endCurrentSession: () => sdk.endCurrentSession(),
           getCastState: () => 'NOT_CONNECTED',
           addEventListener: (_type, handler) => {
             sdk.onSessionState = handler;
@@ -117,6 +117,7 @@ function installSdk() {
         GenericMediaMetadata: plain,
       },
       AutoJoinPolicy: { ORIGIN_SCOPED: 'origin_scoped' },
+      requestSessionById: (id: string) => sdk.requestSessionById(id),
     },
   };
 }
@@ -133,17 +134,14 @@ beforeEach(() => {
     sdk.media = mediaOf('vid-A');
   });
   sdk.sendMessage.mockReset().mockResolvedValue(undefined);
+  sdk.requestSessionById.mockReset();
+  sdk.endCurrentSession.mockReset().mockImplementation(() => sdk.end());
 });
 
 describe('useCast — readiness', () => {
   it('stays unavailable until the SDK reports itself ready, then configures once', () => {
-    const { isAvailable, initCast, lastCast } = useCast();
-    localStorage.setItem('lastCast', JSON.stringify({
-      sessionId: 'earlier',
-      device: 'Living room',
-      title: 'vid-A',
-      expiresAt: Date.now() + 60_000,
-    }));
+    const { isAvailable, initCast } = useCast();
+    localStorage.setItem('lastCast', JSON.stringify({ sessionId: 'earlier', expiresAt: Date.now() + 60_000 }));
     installSdk();
     initCast();
     expect(isAvailable.value).toBe(false);
@@ -155,8 +153,7 @@ describe('useCast — readiness', () => {
     initCast();
     expect(sdk.setOptions).toHaveBeenCalledTimes(1);
 
-    // The cast remembered from an earlier visit is offered, and rejoined silently where the browser can
-    expect(lastCast.value?.title).toBe('vid-A');
+    // The cast remembered from an earlier visit is rejoined without a picker
     expect(sdk.requestSessionById).toHaveBeenCalledWith('earlier');
   });
 });
@@ -207,7 +204,11 @@ describe('useCast — casting', () => {
   });
 
   it('surfaces a failed session start', async () => {
-    sdk.requestSession.mockRejectedValue('session_error');
+    // The SDK raises the failed state before it rejects
+    sdk.requestSession.mockImplementation(async () => {
+      sdk.onSessionState({ sessionState: 'SESSION_START_FAILED' });
+      throw 'session_error';
+    });
 
     expect(await useCast().castMedia('https://example.org/a.mp4', A)).toBe(false);
     expect(useCast().castError.value).toBe('session_error');
@@ -275,50 +276,63 @@ describe('useCast — joining a running session', () => {
   });
 });
 
-describe('useCast — reconnecting to an earlier cast', () => {
+describe('useCast — rejoining an earlier cast', () => {
   it('remembers a running cast with its expected end, and forgets it once it is stopped', async () => {
     await useCast().castMedia('https://example.org/a.mp4', A);
 
     const remembered = JSON.parse(localStorage.getItem('lastCast')!);
-    expect(remembered).toMatchObject({ sessionId: 'session-1', device: 'Living room', title: 'vid-A' });
+    expect(remembered.sessionId).toBe('session-1');
     // 70 s of video left, plus the 20 minute grace
     expect(remembered.expiresAt - Date.now()).toBeGreaterThan(20 * 60_000);
     expect(remembered.expiresAt - Date.now()).toBeLessThan(22 * 60_000);
 
+    // The receiver keeps reporting for a moment after a stop is asked for
+    sdk.endCurrentSession.mockImplementation(() => {});
     useCast().stopCasting();
-    expect(useCast().lastCast.value).toBeNull();
+    sdk.onPlayerChange();
+    expect(localStorage.getItem('lastCast')).toBeNull();
+
+    sdk.end();
     expect(localStorage.getItem('lastCast')).toBeNull();
   });
 
-  it('joins through the picker without loading anything, then adopts what is playing', async () => {
-    const playback = usePlaybackStore();
-    await useCast().reconnect();
-
-    expect(sdk.loadMedia).not.toHaveBeenCalled();
-    expect(sdk.sendMessage).toHaveBeenCalledWith(
-      'urn:x-cast:com.google.cast.media',
-      expect.objectContaining({ type: 'GET_STATUS' }),
-    );
-
-    sdk.media = mediaOf('vid-B');
-    sdk.onPlayerChange();
-    expect(playback.cast?.videoKey).toBe('vid-B');
-  });
-
-  it('keeps the offer when the session ends without the cast being stopped', async () => {
+  it('rejoins without a picker when the page comes back after the session dropped', async () => {
     await useCast().castMedia('https://example.org/a.mp4', A);
+    sdk.requestSession.mockClear();
 
     sdk.end();
     expect(usePlaybackStore().cast).toBeNull();
-    expect(useCast().lastCast.value?.title).toBe('vid-A');
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(sdk.requestSessionById).toHaveBeenCalledWith('session-1');
+    expect(sdk.requestSession).not.toHaveBeenCalled();
   });
 
-  it('drops the offer when the video finishes, and stays connected so it can be stopped', async () => {
+  it('leaves a session that exists alone', async () => {
+    await useCast().castMedia('https://example.org/a.mp4', A);
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(sdk.requestSessionById).not.toHaveBeenCalled();
+  });
+
+  it('gives up on a cast that should have ended long ago', async () => {
+    await useCast().castMedia('https://example.org/a.mp4', A);
+    sdk.end();
+
+    vi.useFakeTimers({ now: Date.now() + 60 * 60_000 });
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.useRealTimers();
+
+    expect(sdk.requestSessionById).not.toHaveBeenCalled();
+    expect(localStorage.getItem('lastCast')).toBeNull();
+  });
+
+  it('forgets the cast when the video finishes, and stays connected so it can be stopped', async () => {
     await useCast().castMedia('https://example.org/a.mp4', A);
 
     sdk.media = null;
     sdk.onPlayerChange();
-    expect(useCast().lastCast.value).toBeNull();
+    expect(localStorage.getItem('lastCast')).toBeNull();
     expect(useCast().isConnected.value).toBe(true);
 
     useCast().stopCasting();

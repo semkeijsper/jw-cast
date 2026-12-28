@@ -22,15 +22,15 @@ const RECEIVER_APP_ID = 'CC1AD845';
 const MEDIA_NAMESPACE = 'urn:x-cast:com.google.cast.media';
 const SUBTITLE_TRACK_ID = 1;
 const LAST_CAST_KEY = 'lastCast';
-// How long past the expected end a cast is still offered. The end is only an
+// How long past the expected end a cast is still rejoined. The end is only an
 // estimate: a pause or seek from another device moves it without telling us
 const LAST_CAST_GRACE_MS = 20 * 60_000;
+// A desktop browser that just started has not found its devices yet
+const REJOIN_RETRY_MS = 3000;
 
 /** The cast this browser last saw running, kept so a later visit can rejoin it. */
-export interface LastCast {
+interface LastCast {
   sessionId: string;
-  device: string;
-  title: string;
   expiresAt: number;
 }
 
@@ -46,7 +46,6 @@ const castDeviceName = ref('');
 const castTitle = ref('');
 const hasCaptions = ref(false);
 const captionsEnabled = ref(false);
-const lastCast = ref<LastCast | null>(null);
 // A session exists, with or without media: the receiver app is up on a device
 const isConnected = ref(false);
 
@@ -58,6 +57,9 @@ let loadId = 0;
 let loading = false;
 let onSessionReady: ((session: CastSession) => void) | null = null;
 let statusRequestId = 0;
+let lastCast: LastCast | null = null;
+// The receiver keeps reporting its media until a stop it was asked for lands
+let stopping = false;
 
 function castWindow() {
   return window as unknown as CastWindow;
@@ -68,7 +70,7 @@ function currentMedia() {
 }
 
 function forgetCast() {
-  lastCast.value = null;
+  lastCast = null;
   try {
     localStorage.removeItem(LAST_CAST_KEY);
   }
@@ -78,48 +80,46 @@ function forgetCast() {
 }
 
 function rememberCast(sessionId: string, remainingSeconds: number) {
-  const next: LastCast = {
-    sessionId,
-    device: castDeviceName.value,
-    title: castTitle.value,
-    expiresAt: Date.now() + remainingSeconds * 1000 + LAST_CAST_GRACE_MS,
-  };
-  const previous = lastCast.value;
+  const expiresAt = Date.now() + remainingSeconds * 1000 + LAST_CAST_GRACE_MS;
   // sync() runs every second while playing, and the expected end barely moves
-  if (
-    previous?.sessionId === next.sessionId
-    && previous.device === next.device
-    && previous.title === next.title
-    && Math.abs(previous.expiresAt - next.expiresAt) < 15_000
-  ) {
+  if (lastCast?.sessionId === sessionId && Math.abs(lastCast.expiresAt - expiresAt) < 15_000) {
     return;
   }
-  lastCast.value = next;
+  lastCast = { sessionId, expiresAt };
   try {
-    localStorage.setItem(LAST_CAST_KEY, JSON.stringify(next));
+    localStorage.setItem(LAST_CAST_KEY, JSON.stringify(lastCast));
   }
   catch {
-    // Storage is unavailable; the cast just cannot be offered on a later visit
+    // Storage is unavailable; the cast just cannot be rejoined on a later visit
   }
 }
 
 function restoreLastCast() {
   try {
-    const stored = JSON.parse(localStorage.getItem(LAST_CAST_KEY) ?? 'null') as LastCast | null;
-    if (stored && stored.expiresAt > Date.now()) {
-      lastCast.value = stored;
-      setTimeout(() => {
-        if (!usePlaybackStore().cast) {
-          forgetCast();
-        }
-      }, stored.expiresAt - Date.now());
-    }
-    else {
-      forgetCast();
-    }
+    lastCast = JSON.parse(localStorage.getItem(LAST_CAST_KEY) ?? 'null') as LastCast | null;
   }
   catch {
+    lastCast = null;
+  }
+}
+
+// Joins the remembered session while the browser still holds it. There is no
+// picker fallback: asking for a session on a device restarts its receiver,
+// which stops the video this is trying to get back to
+function rejoin() {
+  if (!lastCast || context?.getCurrentSession()) {
+    return;
+  }
+  if (lastCast.expiresAt < Date.now()) {
     forgetCast();
+    return;
+  }
+  castLog('rejoin');
+  try {
+    castWindow().chrome!.cast.requestSessionById(lastCast.sessionId);
+  }
+  catch (error) {
+    castLog('rejoin failed', errorCodeOf(error));
   }
 }
 
@@ -141,7 +141,7 @@ function sync(sessionEnded = false) {
   const media = sessionEnded ? null : currentMedia();
   if (!media) {
     // The video finished or was stopped on the receiver. A session that ends
-    // may only be this sender losing its connection, so that keeps the offer
+    // may only be this sender losing its connection, so that stays remembered
     if (playback.cast && !sessionEnded) {
       forgetCast();
     }
@@ -159,7 +159,7 @@ function sync(sessionEnded = false) {
     paused: media.playerState === 'PAUSED',
   };
   const session = context?.getCurrentSession();
-  if (session) {
+  if (session && !stopping) {
     rememberCast(session.getSessionId(), playback.cast.paused ? 0 : playback.cast.duration - playback.cast.position);
   }
 }
@@ -202,7 +202,7 @@ function configure() {
     controller = new framework.RemotePlayerController(remotePlayer);
     controller.addEventListener(framework.RemotePlayerEventType.ANY_CHANGE, () => sync());
 
-    const { SESSION_STARTED, SESSION_RESUMED, SESSION_START_FAILED, SESSION_ENDED } = framework.SessionState;
+    const { SESSION_STARTED, SESSION_RESUMED, SESSION_ENDED } = framework.SessionState;
     instance.addEventListener(framework.CastContextEventType.SESSION_STATE_CHANGED, event => {
       castLog('session state', event.sessionState);
       const session = instance.getCurrentSession();
@@ -212,11 +212,12 @@ function configure() {
         onSessionReady?.(session);
         requestStatus(session);
       }
-      const ended = event.sessionState === SESSION_ENDED || event.sessionState === SESSION_START_FAILED;
+      const ended = event.sessionState === SESSION_ENDED;
       if (ended) {
         // Abandon a load the receiver will never answer
         loadId++;
         loading = false;
+        stopping = false;
       }
       sync(ended);
     });
@@ -224,14 +225,19 @@ function configure() {
     // Auto-join can finish before the listener above is attached
     const session = instance.getCurrentSession();
     restoreLastCast();
-    castLog('cast configured', { castState: instance.getCastState(), joined: !!session, remembered: !!lastCast.value });
+    castLog('cast configured', { castState: instance.getCastState(), joined: !!session, remembered: !!lastCast });
     if (session) {
       requestStatus(session);
       sync();
     }
-    else if (lastCast.value) {
-      instance.requestSessionById(lastCast.value.sessionId);
-    }
+    rejoin();
+    setTimeout(rejoin, REJOIN_RETRY_MS);
+    // A phone that slept through the cast lost its session, not the cast
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        rejoin();
+      }
+    });
   }
   catch (error) {
     reportCastError('configuring the Cast context failed', error);
@@ -271,35 +277,6 @@ function requestSession(): Promise<CastSession> {
     onSessionReady = null;
     isAwaitingDevice.value = false;
   });
-}
-
-/**
- * Rejoin the cast from an earlier visit without loading anything: picking a
- * device that still runs the receiver joins it, and the receiver then reports
- * what it is playing.
- */
-async function reconnect() {
-  if (!context) {
-    return;
-  }
-  castError.value = null;
-  castLog('reconnect', { hasSession: !!context.getCurrentSession() });
-  try {
-    requestStatus(context.getCurrentSession() ?? await requestSession());
-    // Nothing was playing there any more
-    setTimeout(() => {
-      if (!usePlaybackStore().cast) {
-        forgetCast();
-      }
-    }, 6000);
-  }
-  catch (error) {
-    const code = errorCodeOf(error);
-    if (code !== 'cancel') {
-      reportCastError('failed to reconnect', error);
-      castError.value = code;
-    }
-  }
 }
 
 function buildLoadRequest(videoUrl: string, video: Video, subtitleUrl: string | null, startTime: number) {
@@ -436,6 +413,7 @@ function toggleCaptions() {
 
 function stopCasting() {
   forgetCast();
+  stopping = !!context?.getCurrentSession();
   context?.endCurrentSession(true);
 }
 
@@ -444,9 +422,6 @@ export function useCast() {
     isAvailable,
     isAwaitingDevice,
     isConnected,
-    lastCast,
-    reconnect,
-    forgetCast,
     castError,
     clearCastError,
     isMuted,

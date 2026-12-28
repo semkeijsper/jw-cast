@@ -33,6 +33,8 @@ export interface CastWindow {
         GenericMediaMetadata: new () => { title: string };
       };
       AutoJoinPolicy: { ORIGIN_SCOPED: string };
+      // Joins a session the browser still holds, without a picker; does nothing otherwise
+      requestSessionById: (sessionId: string) => void;
     };
   };
 }
@@ -42,8 +44,6 @@ export interface CastContextInstance {
   // Settles once the session exists: null on success, rejected with a
   // chrome.cast.ErrorCode ('cancel' for a dismissed picker) otherwise
   requestSession: () => Promise<string | null | undefined>;
-  // Joins a session the browser still knows, without a picker; does nothing otherwise
-  requestSessionById: (sessionId: string) => void;
   getCurrentSession: () => CastSession | null;
   endCurrentSession: (stopCasting: boolean) => void;
   getCastState: () => string;
