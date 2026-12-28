@@ -213,6 +213,18 @@ describe('casting', () => {
     expect(sdk.loadMedia.mock.lastCall![0].currentTime).toBe(0);
   });
 
+  it('ignores a second tap while the device picker is open', async() => {
+    sdk.requestSession.mockImplementationOnce(() => new Promise(() => {})).mockRejectedValue('invalid_parameter');
+    const done = castA();
+    await castA();
+    expect(isAwaitingDevice.value).toBe(true);
+
+    sdk.start();
+    await done;
+    expect(castFailed.value).toBe(false);
+    expect(playback().cast).toMatchObject({ videoKey: 'vid-A', loading: false });
+  });
+
   it('changes nothing while the device picker is open, or when it is closed', async() => {
     let dismiss = (_error: string) => {};
     sdk.requestSession.mockImplementation(() => new Promise((_, reject) => {

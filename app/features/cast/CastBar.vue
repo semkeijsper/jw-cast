@@ -149,6 +149,12 @@ function onDragEnd(seconds: number) {
   dragging.value = false;
   seek(seconds);
 }
+// The slider can go away during a drag, and then never reports the end of it
+watch(() => !cast.value || cast.value.loading, () => {
+  clearTimeout(timer);
+  dragging.value = false;
+  target.value = null;
+});
 </script>
 
 <style scoped>
@@ -189,7 +195,7 @@ function onDragEnd(seconds: number) {
 }
 
 /* Vuetify never sees the end of a touch that the browser takes for scrolling, and then takes every later swipe for a drag */
-.cast-bar :deep(.v-slider-track) {
+.cast-bar :deep(.v-slider__container) {
   touch-action: none;
 }
 </style>

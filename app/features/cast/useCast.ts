@@ -234,6 +234,10 @@ async function load(session: cast.framework.CastSession, videoUrl: string, video
 }
 
 async function castMedia(videoUrl: string, video: Video, subtitleUrl: string | null) {
+  // A double tap in the menu: the SDK refuses a second request
+  if (isAwaitingDevice.value) {
+    return;
+  }
   castFailed.value = false;
   castLog('castMedia', context.getCastState());
   try {

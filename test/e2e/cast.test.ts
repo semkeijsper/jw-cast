@@ -164,9 +164,13 @@ describe('casting', async() => {
     await expect.poll(() => valueOf('lblProgressBar'), { timeout: 5000 }).toBeGreaterThan(before + 1);
   });
 
-  it('follows the TV again after the connection dropped', async() => {
+  it('follows the TV again after the connection dropped, also in the middle of a drag', async() => {
+    const track = (await bar().locator('.v-slider').first().boundingBox())!;
+    await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2);
+    await page.mouse.down();
     await page.evaluate(() => (window as unknown as { tv: Tv }).tv.drop());
     await bar().waitFor({ state: 'detached' });
+    await page.mouse.up();
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await button('btnPause').click();
     await button('btnPlay').waitFor();
