@@ -1,77 +1,29 @@
-## JW Cast
+# JW Cast
 
-### https://jwcast.semdev.nl
+Watch the videos of [jw.org](https://www.jw.org) with the sound in one language and the subtitles in another. Play them in the browser, send them to a TV with a Chromecast, or download the video and its subtitles.
 
----
+- Live: https://jwcast.semdev.nl
+- Staging: https://semkeijsper.github.io/jw-cast-staging/
 
-Deze site haalt videos op van [jw.org](https://jw.org) en maakt het mogelijk om twee verschillende talen te kiezen voor video en ondertitels. Je kan dus bijvoorbeeld de Broadcasting in het Engels bekijken met Nederlandse ondertiteling!
+The app has no server of its own. Videos, subtitles and texts come straight from jw.org.
 
-# Handleiding
+## This branch
 
-1. Klik op de video die je wilt kijken
-   - De beschikbaarheid van videos hangt af van welke taal je hebt geselecteerd
-   - Via de knop `Zoeken` kan je elke video vinden die op jw.org staat
-2. Kies de taal van de audio bij het luidspreker-icoontje
-3. Kies de taal van de ondertiteling bij het ondertiteling-icoontje
-   - Let op: sommige videos of talen hebben geen ondertiteling!
+`feature/nuxt-4-migration` holds the new version, in Nuxt 4 and Vuetify 4. It runs on staging only. The live site is still built from `master`.
 
-Je hebt nu drie opties: Kijk op de site zelf, gebruik een [Chromecast](https://store.google.com/product/chromecast?hl=nl), of gebruik [VLC Media Player](https://www.videolan.org/vlc/):
+## Development
 
-#### (NIEUW) **Kijk op de site zelf**:
+Needs Node 22 or later and pnpm.
 
-4. Klik op play!
-   - Je kan ondertiteling in/uitschakelen met het `[CC]`-icoontje
-   - Je kan bij het tandwielicoontje de gewenste kwaliteit veranderen (en meer!)
-   - Let op: deze videospeler kan niet direct casten. Dit moet nog steeds via de oude methode
-
-#### **Met een Chromecast**:
-
-4. Klik op `Afspelen` en kies de gewenste kwaliteit
-5. Een nieuw tabblad wordt geopend. Deze site heet SMPlayer, en maakt het mogelijk om de video naar je Chromecast te streamen
-6. Klik op `Connect to Chromecast`, en daarna op `Play on Chromecast`
-
-#### **Met VLC Media Player**:
-
-4. Klik op de downloadknop voor `Video` en kies de gewenste kwaliteit
-5. Klik op de downloadknop voor `Ondertitels` en daarna op `Downloaden`
-6. Open de gedownloade video (.mp4 bestand) met VLC Media Player
-7. In VLC, klik bovenaan op `Ondertitels`, en dan op `Ondertitelbestand toevoegen...`
-8. Selecteer het ondertitelbestand wat je hebt gedownload (.vtt bestand), en klik op openen
-9. De video speelt nu af met de gekozen ondertiteling
-
-# FAQ
-
-#### **Hoe bekijk ik een video op mijn TV?**
-
-- Met een Chromecast:
-  - Een Chromecast is direct aangesloten op je TV, dus je hoeft alleen de stappen te volgen.
-- Met een laptop en een HDMI kabel:
-  - Heb je internet? Kijk de video op de site zelf.
-  - Geen internet als je de video wilt kijken? Download hem eerst en gebruik dan VLC Media Player.
-
-#### **Wat is het verschil tussen Chromecast en VLC?**
-
-- Met een Chromecast stream je direct van jw.org. Je hoeft een video dus niet eerst te downloaden, wat wel het geval is met de VLC methode.
-- Een Chromecast is aangesloten op een TV en kan direct een video daarop weergeven. Met VLC Media Player moet je een laptop verbinden via bijvoorbeeld een HDMI kabel om het op de TV te kijken.
-- Een Chromecast kost 30-40 euro, VLC is gratis en vereist alleen een laptop (en eventueel een HDMI kabel)
-
----
-
-## Technische informatie
-
-Alle data (beschikbare videos, afbeeldingen, mp4/vtt links) worden rechtstreeks van de jw.org API gehaald. Deze site is puur een interface om de data op een bruikbare manier te presenteren. Er wordt niks aan aangepast of veranderd.
-
-Als je de site zelf wilt bouwen, doe je dat zo:
-
-```
-git clone https://github.com/semkeijsper/jw-cast.git
-cd jw-cast
-yarn install
-yarn build
+```bash
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm lint
+pnpm test
+pnpm build      # writes the site to .output/public
+pnpm test:e2e   # plays a video in Microsoft Edge, needs internet
 ```
 
-Wil je de site op localhost starten, gebruik dan `yarn serve` in plaats van `yarn build`.
+Set `E2E_BROWSER_CHANNEL=chrome` to run the last one in Chrome.
 
-De site is gehost op GitHub Pages, de bestanden zijn te vinden in de branch `gh-pages`.
-
-Deployment gebeurd via een subtree d.m.v. `git subtree push --prefix dist origin gh-pages`.
+How the code is organised, how staging is deployed and what to leave alone is in [CLAUDE.md](CLAUDE.md). The decisions behind it are in [docs/decisions](docs/decisions).
