@@ -22,14 +22,21 @@ definePageMeta({ key: 'tv' });
 
 const languageStore = useLanguageStore();
 const route = useRoute();
-const { categories: mainRows, isEmpty, failed, retry } = useCatalog();
-const { categories: moreRows } = useCatalog(tvRows);
+const { categories: mainRows, isEmpty, ...main } = useCatalog();
+const { categories: moreRows, ...more } = useCatalog(tvRows);
 const catalog = computed(() => (mainRows.value.length > 0 ? [...mainRows.value, ...moreRows.value] : []));
 
 // Waits for the row at the top, which would push the others down
-const resume = useResumeRow();
+const { row: resume, retry: retryResume } = useResumeRow();
 const categories = computed(() =>
   (resume.value === undefined ? [] : [resume.value, ...catalog.value].filter(category => !!category)));
+
+const failed = computed(() => main.failed.value || more.failed.value);
+function retry() {
+  main.retry();
+  more.retry();
+  retryResume();
+}
 
 const row = ref<string>();
 const next = computed(() => nextVideo(catalog.value, String(route.params.videoId), row.value));
@@ -53,7 +60,10 @@ function focusFirst() {
 function onClosed(lank: string) {
   const isLast = (element?: Element | null) => !!element?.getAttribute('href')?.endsWith(`/${lank}`);
   if (!isLast(document.activeElement) && !topDialog()) {
-    [...document.querySelectorAll<HTMLElement>('.tv-home .video-card')].find(card => isLast(card))?.focus();
+    // The same video can be in another row too
+    const cards = [...document.querySelectorAll<HTMLElement>('.tv-home .video-card')].filter(card => isLast(card));
+    const inRow = cards.find(card => card.closest<HTMLElement>('.tv-row')!.dataset.key === row.value);
+    (inRow ?? cards[0])?.focus();
   }
   focusFirst();
 }
@@ -129,9 +139,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
 }
 .tv-message {
   position: absolute;
-  top: 16vh;
-  right: 4vw;
+  top: 34vh;
+  right: 50vw;
   left: 4vw;
   z-index: 1;
+  background: rgb(var(--v-theme-background));
 }
 </style>

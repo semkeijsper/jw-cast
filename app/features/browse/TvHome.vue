@@ -11,7 +11,7 @@
     </div>
 
     <div class="tv-rows" @mousemove="onPointer">
-      <section v-for="category in categories" :key="category.key" class="tv-row">
+      <section v-for="category in categories" :key="category.key" class="tv-row" :data-key="category.key">
         <h2 class="tv-row__title">{{ category.name }}</h2>
 
         <div class="tv-row__cards">

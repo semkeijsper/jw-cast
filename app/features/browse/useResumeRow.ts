@@ -1,18 +1,35 @@
-/** The videos that were not finished as a row of the catalog, null when there are none and undefined until it is known */
+import type { Category } from '~/common/types';
+
+// The rest of the page waits for this row
+const MAX_WAIT = 3000;
+
+/** The videos that were not finished, as a row of the catalog. One that fails or takes long is left out until a retry */
 export function useResumeRow() {
   const languageStore = useLanguageStore();
   const watching = useWatchingStore();
   const lanks = computed(() => watching.list.map(({ lank }) => lank));
 
-  const { data } = useAsyncData(() => `resume/${languageStore.siteCode}/${lanks.value}`, async() => {
+  // Null is a video that does not exist, undefined one that failed
+  const { data, refresh } = useAsyncData(() => `resume/${languageStore.siteCode}/${lanks.value}`, async() => {
     const code = languageStore.siteCode;
-    // One that does not come in is left out, because this row is an extra
-    return code && Promise.all(lanks.value.map(async lank =>
-      (await fetchVideo(code, lank) ?? await fetchVideo('E', lank))).map(video => video.catch(() => null)));
+    if (!code) {
+      return undefined;
+    }
+    const late = new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), MAX_WAIT));
+    const find = async(lank: string) => await fetchVideo(code, lank) ?? await fetchVideo('E', lank);
+    return Promise.all(lanks.value.map(lank => Promise.race([find(lank).catch(() => undefined), late])));
   });
 
-  return computed(() => {
-    const media = data.value && data.value.filter(video => !!video);
-    return media && (media.length > 0 ? { key: 'resume', name: languageStore.t('btnResume'), media } : null);
-  });
+  return {
+    /** Null when there is nothing to resume, undefined until that is known */
+    row: computed<Category | null | undefined>(() => {
+      const media = data.value?.filter(video => !!video);
+      return media && (media.length > 0 ? { key: 'resume', name: languageStore.t('btnResume'), media } : null);
+    }),
+    retry() {
+      if (data.value?.includes(undefined)) {
+        refresh();
+      }
+    },
+  };
 }

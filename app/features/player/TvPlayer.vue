@@ -56,9 +56,9 @@
 
       <div v-if="lines && !languageStore.tvSubtitlesOff" class="tv-subtitles"><span>{{ lines }}</span></div>
 
-      <TvUpNext v-if="finished && next" :video="next" @close="close" @play="playNext" />
+      <TvUpNext v-if="open && finished && next" :video="next" @close="close" @play="playNext" />
 
-      <div v-else class="tv-controls">
+      <div v-else-if="!finished" class="tv-controls">
         <h1 class="tv-controls__title">{{ video?.title }}</h1>
 
         <div class="tv-controls__bar">
@@ -176,7 +176,11 @@ const finished = ref(false);
 watch([file, open], () => {
   broken.value = false;
 });
+const target = ref<number>();
+let jump: ReturnType<typeof setTimeout>;
 watch(lank, key => {
+  clearTimeout(jump);
+  target.value = undefined;
   playback.position = watching.get(key)?.position ?? 0;
   duration.value = 0;
   finished.value = false;
@@ -256,8 +260,15 @@ function playNext() {
   router.replace({ params: { videoId: props.next!.languageAgnosticNaturalKey } });
 }
 function restart() {
-  seekTo(0);
-  play();
+  if (failed.value || broken.value) {
+    playback.position = 0;
+    wanted = true;
+    onRetry();
+  }
+  else {
+    seekTo(0);
+    play();
+  }
 }
 function togglePlay() {
   if (failed.value || broken.value) {
@@ -274,9 +285,7 @@ function togglePlay() {
 
 // Only the last of a series of presses reaches the video, because a TV needs a
 // moment for each jump
-const target = ref<number>();
 const position = computed(() => target.value ?? playback.position);
-let jump: ReturnType<typeof setTimeout>;
 function seekTo(seconds: number, delay = 0) {
   target.value = Math.min(Math.max(seconds, 0), Math.max(duration.value - 1, 0));
   clearTimeout(jump);
@@ -372,7 +381,14 @@ watch(menu, now => {
   if (now === undefined) {
     menuClosed = Date.now();
     if (media.value?.ended) {
-      afterNavigation(router, finish);
+      const finishIfEnded = () => media.value?.ended && finish();
+      // Closed by Back, the step in the history was made already
+      if (history.state?.dialog) {
+        afterNavigation(router, finishIfEnded);
+      }
+      else {
+        finishIfEnded();
+      }
     }
   }
 });
@@ -451,6 +467,7 @@ watch(open, isOpen => {
   menu.value = undefined;
   wanted = true;
   if (isOpen) {
+    finished.value = false;
     wake();
     fillScreen();
     nextTick(() => screen.value?.focus());
@@ -476,14 +493,19 @@ function onFullscreenChange() {
     }, 300);
   }
 }
+function onVisibilityChange() {
+  if (document.hidden && open.value) {
+    save();
+  }
+}
 onMounted(() => {
   document.addEventListener('fullscreenchange', onFullscreenChange);
-  document.addEventListener('visibilitychange', save);
+  document.addEventListener('visibilitychange', onVisibilityChange);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange);
-  document.removeEventListener('visibilitychange', save);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   clearTimeout(hiding);
   clearTimeout(jump);
   leaveScreen();
