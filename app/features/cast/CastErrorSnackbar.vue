@@ -8,12 +8,14 @@
     {{ languageStore.t('castFailed') }}
 
     <template #actions>
-      <v-btn icon="mdi-close" variant="text" @click="clearCastError" />
+      <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="clearCastError" />
     </template>
   </v-snackbar>
 </template>
 
 <script setup lang="ts">
+import { mdiClose } from '@mdi/js';
+
 const languageStore = useLanguageStore();
 const { castError, clearCastError } = useCast();
 

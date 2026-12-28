@@ -44,6 +44,13 @@ function hasSubtitles(item: MediaItem | undefined) {
   return Boolean(item?.files.some(f => f.subtitles?.url));
 }
 
+/** What the app calls its controls in the site language, under jw.org's own keys */
+export async function resolveNames(): Promise<Record<string, string>> {
+  const response = await fetch(`${MEDIATOR_URL}/translations/${SITE_CODE}`);
+  const { translations } = await response.json() as { translations: Record<string, Record<string, string>> };
+  return translations[SITE_CODE]!;
+}
+
 /**
  * Resolves the exact option labels the language selects will render, and finds
  * a language this video exists in but has no subtitle file for. Both are read
@@ -143,9 +150,9 @@ export function playerState(page: Page): Promise<PlayerState> {
   });
 }
 
-/** Picks an option in one of the dialog's language autocompletes */
-export async function pickLanguage(page: Page, icon: 'mdi-volume-high' | 'mdi-subtitles', label: string) {
-  const input = page.locator(`.v-input:has(.${icon}) input[type="text"]`).first();
+/** Picks an option in the language field called `name` */
+export async function pickLanguage(page: Page, name: string, label: string) {
+  const input = page.getByRole('combobox', { name, exact: true });
   await input.click();
   await input.fill(label);
   const option = page.locator('.v-overlay-container .v-list-item', { hasText: label }).first();

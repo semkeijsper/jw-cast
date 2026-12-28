@@ -4,20 +4,20 @@
       v-if="playback.cast || isConnected"
       class="cast-bar"
       :class="{ 'cast-bar-desktop': mdAndUp }"
-      elevation="8"
+      elevation="5"
     >
       <div v-if="!playback.cast && isConnected" class="d-flex align-center px-4 py-2">
-        <v-icon class="mr-2" color="primary" icon="mdi-cast-connected" size="small" />
+        <v-icon class="mr-2" color="primary" :icon="mdiCastConnected" size="small" />
 
-        <div class="text-truncate text-body-2 font-weight-medium">{{ castDeviceName }}</div>
+        <div class="text-truncate text-body-medium font-weight-medium">{{ castDeviceName }}</div>
 
         <v-spacer />
 
         <v-btn
+          :aria-label="languageStore.t('lblDisconnectCast')"
           density="comfortable"
-          icon="mdi-cast-off"
+          :icon="mdiCastOff"
           size="small"
-          variant="text"
           @click="stopCasting"
         />
       </div>
@@ -37,11 +37,11 @@
             v-else
             class="mr-2"
             color="primary"
-            icon="mdi-cast-connected"
+            :icon="mdiCastConnected"
             size="small"
           />
 
-          <div class="text-truncate text-body-2">
+          <div class="text-truncate text-body-medium">
             <span class="font-weight-medium">{{ castTitle }}</span>
             <span v-if="castDeviceName" class="text-medium-emphasis"> &middot; {{ castDeviceName }}</span>
           </div>
@@ -49,10 +49,10 @@
           <v-spacer />
 
           <v-btn
+            :aria-label="languageStore.t('lblDisconnectCast')"
             density="comfortable"
-            icon="mdi-cast-off"
+            :icon="mdiCastOff"
             size="small"
-            variant="text"
             @click="stopCasting"
           />
         </div>
@@ -62,77 +62,73 @@
         </div>
 
         <div v-else class="d-flex align-center px-4 seek-row">
-          <span class="time-label text-caption text-medium-emphasis">{{ formatTime(displayTime) }}</span>
+          <span class="time-label text-body-small text-medium-emphasis">{{ formatTime(displayTime) }}</span>
 
           <v-slider
             class="mx-3"
-            color="primary"
-            density="compact"
             :disabled="!canSeek"
-            hide-details
             :max="duration || 1"
             :min="0"
             :model-value="displayTime"
+            :name="languageStore.t('lblProgressBar')"
             @end="onSeekEnd"
             @start="onSeekStart"
             @update:model-value="onSeekInput"
           />
 
-          <span class="time-label text-caption text-medium-emphasis">{{ formatTime(duration) }}</span>
+          <span class="time-label text-body-small text-medium-emphasis">{{ formatTime(duration) }}</span>
         </div>
 
         <div class="d-flex align-center px-4 pb-2">
           <v-btn
+            aria-label="−10 s"
             density="comfortable"
             :disabled="!canSeek"
-            icon="mdi-rewind-10"
-            variant="text"
+            :icon="mdiRewind10"
             @click="skip(-10)"
           />
 
           <v-btn
+            :aria-label="languageStore.t(isPaused ? 'btnPlay' : 'btnPause')"
             density="comfortable"
             :disabled="!canPause"
-            :icon="isPaused ? 'mdi-play' : 'mdi-pause'"
-            variant="text"
+            :icon="isPaused ? mdiPlay : mdiPause"
             @click="togglePlay"
           />
 
           <v-btn
+            aria-label="+10 s"
             density="comfortable"
             :disabled="!canSeek"
-            icon="mdi-fast-forward-10"
-            variant="text"
+            :icon="mdiFastForward10"
             @click="skip(10)"
           />
 
           <v-btn
             v-if="hasCaptions"
+            :aria-label="languageStore.t(captionsEnabled ? 'btnDisableSubtitles' : 'btnEnableSubtitles')"
             :color="captionsEnabled ? 'primary' : undefined"
             density="comfortable"
-            :icon="captionsEnabled ? 'mdi-closed-caption' : 'mdi-closed-caption-outline'"
-            variant="text"
+            :icon="captionsEnabled ? mdiClosedCaption : mdiClosedCaptionOutline"
             @click="toggleCaptions"
           />
 
           <v-spacer />
 
           <v-btn
+            :aria-label="languageStore.t(isMuted ? 'btnUnmute' : 'btnMute')"
             density="comfortable"
-            :icon="isMuted ? 'mdi-volume-off' : 'mdi-volume-high'"
+            :icon="isMuted ? mdiVolumeOff : mdiVolumeHigh"
             size="small"
-            variant="text"
             @click="toggleMute"
           />
 
           <v-slider
             class="volume-slider flex-grow-0 ml-1"
-            color="primary"
-            density="compact"
-            hide-details
             :max="1"
             :min="0"
             :model-value="isMuted ? 0 : volumeLevel"
+            :name="languageStore.t('lblVolumeLevel')"
             :step="0.05"
             @update:model-value="setVolume"
           />
@@ -143,9 +139,10 @@
 </template>
 
 <script setup lang="ts">
-import { useDisplay } from 'vuetify';
+import { mdiCastConnected, mdiCastOff, mdiClosedCaption, mdiClosedCaptionOutline, mdiFastForward10, mdiPause, mdiPlay, mdiRewind10, mdiVolumeHigh, mdiVolumeOff } from '@mdi/js';
 
 const { mdAndUp } = useDisplay();
+const languageStore = useLanguageStore();
 const playback = usePlaybackStore();
 const {
   isConnected,

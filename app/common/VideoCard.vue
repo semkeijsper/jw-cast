@@ -2,7 +2,7 @@
   <v-card class="video-card" rounded @click="emit('click')">
     <v-img :aspect-ratio="2 / 1" cover :src="src">
       <div class="image-overlay d-flex align-end">
-        <v-card-title class="video-title text-white">
+        <v-card-title class="video-title">
           {{ title }}
         </v-card-title>
       </div>
@@ -29,6 +29,7 @@ const emit = defineEmits<{ click: [] }>();
   height: 100%;
 }
 .video-title {
+  color: #fff;
   flex: 1 1 auto;
   hyphens: none;
   overflow: visible;

@@ -5,9 +5,7 @@
         <v-toolbar-title>{{ languageStore.t('tutorialTitle') }}</v-toolbar-title>
 
         <template #append>
-          <v-btn icon @click="dialog = false">
-            <v-icon>mdi-close</v-icon>
-          </v-btn>
+          <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="dialog = false" />
         </template>
       </v-toolbar>
 
@@ -15,8 +13,8 @@
         <v-window-item v-for="(item, i) in steps" :key="i" :value="i">
           <v-card-text class="text-center pb-2">
             <v-icon class="mb-4" color="primary" size="64">{{ item.icon }}</v-icon>
-            <h3 class="text-h6 mb-2">{{ item.title }}</h3>
-            <p class="text-body-1">{{ item.body }}</p>
+            <h3 class="text-title-large mb-2">{{ item.title }}</h3>
+            <p class="text-body-large">{{ item.body }}</p>
           </v-card-text>
         </v-window-item>
       </v-window>
@@ -31,22 +29,16 @@
       </div>
 
       <v-card-actions class="px-4 pb-4">
-        <v-btn
-          :disabled="step === 0"
-          prepend-icon="mdi-chevron-left"
-          variant="text"
-          @click="step--"
-        >
+        <v-btn :disabled="step === 0" :prepend-icon="mdiChevronLeft" @click="step--">
           {{ languageStore.t('btnBack') }}
         </v-btn>
 
         <v-btn
           :href="FEEDBACK_URL"
-          prepend-icon="mdi-comment-quote-outline"
+          :prepend-icon="mdiCommentQuoteOutline"
           rel="noopener"
           size="small"
           target="_blank"
-          variant="text"
         >
           {{ languageStore.t('feedback') }}
         </v-btn>
@@ -54,7 +46,7 @@
         <v-spacer />
 
         <v-btn
-          append-icon="mdi-chevron-right"
+          :append-icon="mdiChevronRight"
           color="primary"
           variant="flat"
           @click="onNext"
@@ -67,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import { useDisplay } from 'vuetify';
+import { mdiChevronLeft, mdiChevronRight, mdiClose, mdiCommentQuoteOutline } from '@mdi/js';
 import { FEEDBACK_URL } from '~/config/links';
 
 const languageStore = useLanguageStore();

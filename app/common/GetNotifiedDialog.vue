@@ -5,24 +5,22 @@
         <v-toolbar-title>{{ channel?.ctaLabel }}</v-toolbar-title>
 
         <template #append>
-          <v-btn icon @click="dialog = false">
-            <v-icon>mdi-close</v-icon>
-          </v-btn>
+          <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="dialog = false" />
         </template>
       </v-toolbar>
 
-      <v-card-text v-if="channel" class="pt-6 pb-4 text-body-1">
+      <v-card-text v-if="channel" class="pt-6 pb-4 text-body-large">
         {{ channel.description }}
       </v-card-text>
 
       <v-card-actions v-if="channel" class="pb-4 px-4">
         <v-btn
-          class="text-white"
           color="#25D366"
           :href="channel.link"
-          prepend-icon="mdi-whatsapp"
+          :prepend-icon="mdiWhatsapp"
           rel="noopener"
           rounded
+          style="color: #fff"
           target="_blank"
           variant="flat"
         >
@@ -34,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { useDisplay } from 'vuetify';
+import { mdiClose, mdiWhatsapp } from '@mdi/js';
 
 const languageStore = useLanguageStore();
 const uiStore = useUiStore();

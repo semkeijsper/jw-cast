@@ -76,7 +76,7 @@ export interface WhatsAppChannel {
 }
 
 export interface TutorialStep {
-  /** mdi icon name e.g. `mdi-translate` */
+  /** One of `@mdi/js` */
   icon: string;
   title: string;
   body: string;

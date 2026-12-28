@@ -1,8 +1,7 @@
 // The part of the Google Cast Web Sender SDK this app touches
 
 export interface CastWindow {
-  // Set by the inline stub in nuxt.config.ts once the SDK reports itself ready
-  __castApiReady?: boolean;
+  __onGCastApiAvailable?: (available: boolean) => void;
   cast?: {
     framework: {
       CastContext: { getInstance: () => CastContextInstance };

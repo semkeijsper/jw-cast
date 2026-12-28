@@ -18,6 +18,7 @@ import type {
  * itself.
  */
 
+const SDK_URL = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
 const RECEIVER_APP_ID = 'CC1AD845';
 const MEDIA_NAMESPACE = 'urn:x-cast:com.google.cast.media';
 const SUBTITLE_TRACK_ID = 1;
@@ -204,17 +205,16 @@ function configure() {
   }
 }
 
-// window.__onGCastApiAvailable belongs to the inline stub in nuxt.config.ts:
-// the SDK loader captures it once and calls it when both of its scripts are
-// ready. The stub records that and raises this event; nothing else may assign
-// the global.
+// The loader reads the callback once, when it runs, so the callback goes first
 function initCast() {
-  if (castWindow().__castApiReady) {
-    configure();
-  }
-  else {
-    window.addEventListener('castapiavailable', configure, { once: true });
-  }
+  castWindow().__onGCastApiAvailable = available => {
+    if (available) {
+      configure();
+    }
+  };
+  const script = document.createElement('script');
+  script.src = SDK_URL;
+  document.head.append(script);
 }
 
 /** Open the device picker and resolve with the session it starts. */

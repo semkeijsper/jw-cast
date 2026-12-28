@@ -1,21 +1,16 @@
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { prerenderLocales, seoFor, SITE_URL } from './app/config/seoMeta';
-import { emitLegacyStylesheets } from './build/legacy-css';
-import { COMPAT_PROBE_SCRIPT, legacyCssSwapScript } from './build/legacy-runtime';
+import { flattenLayers } from './build/flatten-layers';
 import { applyPrerenderSeo } from './build/prerender-seo';
 
-/**
- * Oldest engine the built output is expected to run on: Chromium 85, the browser
- * in Samsung's Tizen 6.5 TVs (2022 models). Later Tizen releases are newer
- * (7.0 ≈ Cr 94, 8.0 ≈ Cr 108) but all of them sit below Vite's default
- * `baseline-widely-available` target, and none of them support CSS cascade
- * layers — which is why build/legacy-css.ts emits flattened twins for them.
- */
-const LEGACY_TARGET = 'chrome85';
+const theme = {
+  themes: {
+    light: { colors: { primary: '#4a6da7' } },
+    dark: { colors: { primary: '#4a6da7' } },
+  },
+};
 
-// Nuxt's default buildAssetsDir. A directory under the public root, and — with
-// baseURL prepended — the URL prefix the swap script matches on.
-const BUILD_ASSETS_DIR = '_nuxt';
+const field = { density: 'compact', hideDetails: 'auto', variant: 'outlined' } as const;
 
 const defaultSeo = seoFor('en');
 
@@ -36,48 +31,14 @@ export default defineNuxtConfig({
     'pinia-plugin-persistedstate/nuxt',
     '@nuxt/eslint',
     '@nuxt/fonts',
-    '@nuxt/test-utils/module',
     'nuxt-gtag',
-    '@teages/nuxt-legacy',
   ],
-
-  /**
-   * plugin-legacy's `nomodule` bundle is no help here: Chromium 85–110 supports
-   * ES modules, so every browser we care about takes the *modern* chunks. Only
-   * `modernPolyfills` reaches them, so the legacy chunks are turned off and the
-   * core-js modules are listed explicitly — `modernPolyfills: true` would infer
-   * them from plugin-legacy's own modern baseline (~Cr 105) and miss the ones
-   * Tizen 6.5/7 actually lack.
-   *
-   * Each is called by Vue, Vuetify or vue-router during the first render:
-   * `Object.hasOwn` (Cr 93, defaults merge), `Array.at` (Cr 92, vue-router),
-   * `findLast` (Cr 97, ripple), `toSorted`/`toReversed`/`toSpliced`/`with`
-   * (Cr 110, text highlighting and Vue's reactive array instrumentation).
-   */
-  legacy: {
-    vite: {
-      renderLegacyChunks: false,
-      modernPolyfills: [
-        'es.object.has-own',
-        'es.array.at',
-        'es.string.at-alternative',
-        'es.array.find-last',
-        'es.array.find-last-index',
-        'es.array.to-sorted',
-        'es.array.to-reversed',
-        'es.array.to-spliced',
-        'es.array.with',
-      ],
-    },
-  },
 
   // The live site shares this id, so a visit to any other build would count there
   gtag: {
     enabled: process.env.GOOGLE_ANALYTICS === 'true',
     id: 'G-EBSJ0TYTPY',
   },
-
-  devtools: { enabled: true },
 
   components: [
     { path: '~/common', pathPrefix: false, extensions: ['vue'] },
@@ -134,18 +95,7 @@ export default defineNuxtConfig({
         { rel: 'shortcut icon', href: `${baseURL}favicon.ico` },
       ],
       script: [
-        {
-          // Must be first: it installs the error listeners that catch failures
-          // in everything after it, and takes the census of missing methods
-          // before the polyfills fill them in.
-          innerHTML: COMPAT_PROBE_SCRIPT,
-        },
-        {
-          // Redirects browsers without cascade layers to the flattened
-          // stylesheets — must run before the parser reaches the <link> tags,
-          // which head scripts do. See build/legacy-css.ts.
-          innerHTML: legacyCssSwapScript(`${baseURL}${BUILD_ASSETS_DIR}/`),
-        },
+        { innerHTML: readFileSync(new URL('build/head.js', import.meta.url), 'utf8') },
         {
           // GitHub Pages SPA: restore the path encoded by 404.html (?p=/path&q=query).
           // Must run as an inline head script so the URL is fixed before the module
@@ -154,16 +104,6 @@ export default defineNuxtConfig({
           // The encoded path is app-relative, so the baseURL is prepended back on
           // (a no-op on production, where baseURL is "/").
           innerHTML: String.raw`(function(l,b){var m=/^\?p=(\/[^&]*)(?:&q=([^&]*))?/.exec(l.search);if(m){var p=m[1].replace(/~and~/g,'&');var q=m[2]?'?'+m[2].replace(/~and~/g,'&'):'';window.history.replaceState(null,'',b+p.slice(1)+q+l.hash);}})(window.location,${JSON.stringify(baseURL)});`,
-        },
-        {
-          // The SDK loader captures this callback once, when it runs, and calls
-          // it when both of its scripts are ready. useCast listens for the event;
-          // nothing else may assign the global.
-          innerHTML: `window.__onGCastApiAvailable=function(a){if(a){window.__castApiReady=true;window.dispatchEvent(new Event('castapiavailable'));}};`,
-        },
-        {
-          src: 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1',
-          async: true,
         },
       ],
     },
@@ -178,15 +118,12 @@ export default defineNuxtConfig({
   ],
 
   fonts: {
-    families: [{ name: 'Roboto', weights: [100, 300, 400, 500, 700, 900] }],
+    families: [{ name: 'Roboto', weights: [400, 500, 700], styles: ['normal'] }],
   },
 
   eslint: {
     config: {
       standalone: false,
-      import: {
-        package: 'eslint-plugin-import-lite',
-      },
     },
   },
 
@@ -212,22 +149,20 @@ export default defineNuxtConfig({
           xxl: 2560,
         },
       },
-      theme: {
-        themes: {
-          light: { colors: { primary: '#4a6da7' } },
-          dark: { colors: { primary: '#4a6da7' } },
-        },
-      },
-      icons: {
-        defaultSet: 'mdi',
+      theme,
+      icons: { defaultSet: 'mdi-svg' },
+      defaults: {
+        VAutocomplete: field,
+        VBtn: { variant: 'text' },
+        VList: { density: 'compact' },
+        VSelect: field,
+        VSlider: { color: 'primary', density: 'compact', hideDetails: true },
+        VTextField: field,
       },
     },
   },
 
-  typescript: {
-    strict: true,
-    typeCheck: true,
-  },
+  typescript: { typeCheck: true },
 
   nitro: {
     prerender: {
@@ -241,31 +176,11 @@ export default defineNuxtConfig({
     },
   },
 
-  postcss: {
-    plugins: {
-      // dvh/svh/lvh are Chromium 108+, cascade layers are 99+ — so Chromium
-      // 99–107 takes the modern stylesheet and still needs this. Not cosmetic:
-      // `.v-main { height: 100dvh }` sits under `html { overflow-y: hidden }`,
-      // so losing it leaves the page with no scroll container at all.
-      'postcss-viewport-unit-fallback': {},
-    },
-  },
+  // Vite minifies already, and cssnano writes `:is()`, which is Chromium 88
+  postcss: { plugins: { cssnano: false } },
 
   hooks: {
     'nitro:init'(nitro) {
-      // Cascade-layer-free twins for browsers that cannot read @layer. Runs on
-      // the finished bundles rather than in Vite's per-file PostCSS chain — see
-      // CLAUDE.md → Legacy browser support.
-      nitro.hooks.hook('compiled', async() => {
-        const emitted = await emitLegacyStylesheets(
-          join(nitro.options.output.publicDir, BUILD_ASSETS_DIR),
-        );
-        for (const warning of emitted.flatMap(({ warnings }) => warnings)) {
-          nitro.logger.warn(`[legacy-css] ${warning}`);
-        }
-        nitro.logger.success(`Emitted ${emitted.length} legacy stylesheets`);
-      });
-
       nitro.hooks.hook('prerender:generate', route => {
         if (typeof route.contents !== 'string' || !route.fileName?.endsWith('.html')) {
           return;
@@ -276,11 +191,27 @@ export default defineNuxtConfig({
   },
 
   vite: {
+    plugins: [{
+      name: 'flatten-layers',
+      apply: 'build',
+      enforce: 'post',
+      async generateBundle(_, bundle) {
+        for (const file of Object.values(bundle)) {
+          if (file.type === 'asset' && file.fileName.endsWith('.css')) {
+            // A new file, so that the hash in its name is that of the final content
+            delete bundle[file.fileName];
+            // eslint-disable-next-line unicorn/no-this-outside-of-class -- Rollup passes its context as `this`
+            this.emitFile({ type: 'asset', name: 'style.css', source: await flattenLayers(String(file.source), theme) });
+          }
+        }
+      },
+    }],
+
     build: {
-      // Vite's default target is roughly Chromium 107, which no Samsung TV
-      // browser reaches — see LEGACY_TARGET.
-      target: LEGACY_TARGET,
-      cssTarget: LEGACY_TARGET,
+      // The browser of Samsung's 2022 TVs, the oldest one that has to work
+      target: 'chrome85',
+      // The layers can only be flattened with all of them in one file
+      cssCodeSplit: false,
     },
 
     define: {

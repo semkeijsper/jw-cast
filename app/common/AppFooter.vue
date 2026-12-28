@@ -1,23 +1,21 @@
 <template>
-  <v-footer class="footer text-caption d-flex justify-center ga-4 py-6" color="transparent">
+  <v-footer class="footer text-body-small d-flex justify-center ga-4 py-6" color="#0000">
     <v-btn
       :href="GITHUB_URL"
-      prepend-icon="mdi-github"
+      :prepend-icon="mdiGithub"
       rel="noopener"
       size="small"
       target="_blank"
-      variant="text"
     >
       {{ languageStore.t('lnkSource') }}
     </v-btn>
 
     <v-btn
       :href="FEEDBACK_URL"
-      prepend-icon="mdi-comment-quote-outline"
+      :prepend-icon="mdiCommentQuoteOutline"
       rel="noopener"
       size="small"
       target="_blank"
-      variant="text"
     >
       {{ languageStore.t('feedback') }}
     </v-btn>
@@ -25,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import { mdiCommentQuoteOutline, mdiGithub } from '@mdi/js';
 import { FEEDBACK_URL, GITHUB_URL } from '~/config/links';
 
 const languageStore = useLanguageStore();

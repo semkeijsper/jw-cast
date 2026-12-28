@@ -139,18 +139,23 @@ beforeEach(() => {
 });
 
 describe('useCast — readiness', () => {
-  it('stays unavailable until the SDK reports itself ready, then configures once', () => {
+  it('loads the SDK once its callback is in place, then configures once', () => {
     const { isAvailable, initCast } = useCast();
     localStorage.setItem('castSessionId', 'earlier');
-    installSdk();
+    let report: CastWindow['__onGCastApiAvailable'];
+    vi.spyOn(document.head, 'append').mockImplementationOnce(() => {
+      report = (window as unknown as CastWindow).__onGCastApiAvailable;
+    });
     initCast();
+    expect(report).toBeDefined();
+
+    report!(false);
     expect(isAvailable.value).toBe(false);
 
-    window.dispatchEvent(new Event('castapiavailable'));
+    installSdk();
+    report!(true);
+    report!(true);
     expect(isAvailable.value).toBe(true);
-
-    (window as unknown as CastWindow).__castApiReady = true;
-    initCast();
     expect(sdk.setOptions).toHaveBeenCalledTimes(1);
 
     // The cast remembered from an earlier visit is rejoined without a picker

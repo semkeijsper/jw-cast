@@ -15,30 +15,24 @@
           autofocus
           class="search-input ml-4 mr-1"
           clearable
-          density="compact"
-          hide-details
           :placeholder="languageStore.t('searchPlaceholder')"
-          prepend-inner-icon="mdi-magnify"
+          :prepend-inner-icon="mdiMagnify"
           single-line
-          variant="outlined"
         />
 
         <template #append>
-          <v-btn icon @click="dialog = false">
-            <v-icon>mdi-close</v-icon>
-          </v-btn>
+          <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="dialog = false" />
         </template>
       </v-toolbar>
 
       <!-- Fixed header: result count + sort (visible from open, stays while results scroll) -->
       <v-row
         v-if="!hasError && (!response || results.length > 0)"
-        align="center"
-        class="sort-bar flex-grow-0 ga-2 ga-sm-0 px-4 py-2"
+        class="sort-bar align-center flex-grow-0 ga-2 ga-sm-0 px-4 py-2"
         no-gutters
       >
         <v-col class="py-1 pt-2" cols="12" sm="6">
-          <span v-if="results.length > 0" class="text-body-2 text-medium-emphasis">{{ resultCount }}</span>
+          <span v-if="results.length > 0" class="text-body-medium text-medium-emphasis">{{ resultCount }}</span>
 
           <v-skeleton-loader
             v-else-if="isLoading || !response"
@@ -53,14 +47,10 @@
           <v-select
             v-model="sort"
             class="sort-select flex-grow-0"
-            density="compact"
-            hide-details
             item-title="label"
             item-value="key"
             :items="sortItems"
-            :list-props="{ density: 'compact' }"
-            prepend-icon="mdi-sort"
-            variant="outlined"
+            :prepend-icon="mdiSort"
           />
         </v-col>
       </v-row>
@@ -114,7 +104,7 @@
             lg="4"
             sm="6"
           >
-            <v-skeleton-loader boilerplate class="skeleton-card" :loading="isLoading" type="image" />
+            <v-skeleton-loader boilerplate :loading="isLoading" type="image" />
           </v-col>
         </v-row>
 
@@ -133,8 +123,8 @@
 
 <script setup lang="ts">
 import type { SearchResponse, SearchResult } from '~/features/search/types';
+import { mdiClose, mdiMagnify, mdiSort } from '@mdi/js';
 import { FetchError } from 'ofetch';
-import { useDisplay } from 'vuetify';
 
 const languageStore = useLanguageStore();
 const uiStore = useUiStore();
@@ -402,11 +392,5 @@ watch(
   margin-block: 8px;
   padding-inline-start: 24px;
   list-style: disc;
-}
-.skeleton-card {
-  aspect-ratio: 2 / 1;
-}
-.skeleton-card :deep(.v-skeleton-loader__image) {
-  height: 100%;
 }
 </style>
