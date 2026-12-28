@@ -25,7 +25,7 @@ The rework has **no production deploy yet** — staging is the only place it run
 - **One thread, one folder, one branch, one pull request.** Changes to the shared player and cast code (`features/player`, `features/cast`) go one at a time, each in a pull request of its own.
 - **Never push straight to the trunk**, `feature/nuxt-4-migration`. Push your own branch often, so that no work is lost.
 - **Run the code-review and security-review skills on every pull request** and fix the findings.
-- **Check on your own machine**, merged with the newest trunk: `pnpm lint`, `pnpm test`, `pnpm build` (which also type-checks), and `pnpm test:e2e` when the change touches the player. GitHub checks nothing on a pull request until Sem moves `workflow-update/check.yml` to `.github/workflows/`, which repeats the first three there.
+- **Check on your own machine**, merged with the newest trunk: `pnpm lint`, `pnpm test`, `pnpm build` (which also type-checks), and `pnpm test:e2e` when the change touches the player. GitHub repeats the first three on every pull request (`.github/workflows/check.yml`).
 - **Merge it yourself** into the trunk once all of that is green, with a merge commit: squashing or rebasing gives commits new ids, and git then refuses the staging push. Sem does not review code.
 - **Deploy merged work to staging without asking**, following Deployment → Staging deploy steps. Afterwards test the change there and tell Sem what went live and how to try it. A change to docs alone needs no deploy.
 - **Write the test first** for anything with branching logic. Keep logic in plain functions that need no Nuxt or browser.
