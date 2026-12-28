@@ -12,7 +12,7 @@
     <v-card
       :class="[
         transcriptShown && (smAndDown ? 'transcript-below' : 'transcript-beside'),
-        { 'above-cast-bar': smAndDown && (playback.cast || isConnected), 'fullscreen': fullscreen },
+        { fullscreen },
       ]"
     >
       <v-toolbar density="compact">
@@ -35,6 +35,7 @@
             :key="videoMedia.guid"
             ref="player"
             v-model:fullscreen="fullscreen"
+            v-model:playing="playing"
             v-model:transcript="transcript"
             :audio-language="audioLanguage"
             :caption-url="captionUrl"
@@ -141,7 +142,7 @@
     </v-card>
   </v-dialog>
 
-  <v-snackbar v-model="notFound">{{ languageStore.t('MsgNoContent') }}</v-snackbar>
+  <v-snackbar v-model="notFound" location="top">{{ languageStore.t('MsgNoContent') }}</v-snackbar>
 </template>
 
 <script setup lang="ts">
@@ -228,23 +229,16 @@ watch(() => open.value && isMissing.value, missing => {
 
 // The TV may play another video than the one shown here
 const cast = computed(() => (playback.cast?.videoKey === lank.value ? playback.cast : null));
-// A session that turns up while a video plays here (a rejoin, a cast from
-// another tab) does not take that video away
-const keepLocal = ref(false);
-const onTv = computed(() => !!cast.value || (isConnected.value && !keepLocal.value));
-watch(isConnected, connected => {
-  keepLocal.value = connected && player.value?.video?.paused === false;
-});
+// A TV that connects while a video plays here (a rejoin, a cast from another
+// tab) does not take that video away, until it is paused
+const playing = ref(false);
+const onTv = computed(() => !!cast.value || (isConnected.value && !playing.value));
 watch(lank, () => {
   playback.position = 0;
-  keepLocal.value = false;
 });
 watch(cast, (now, was) => {
-  if (now) {
-    keepLocal.value = false;
-  }
   // The local player takes over where the TV was, unless the TV went on to another video
-  else if (was && !playback.cast) {
+  if (!now && was && !playback.cast) {
     const finished = was.duration > 0 && was.position >= was.duration - 3;
     playback.position = finished ? 0 : was.position;
   }
@@ -273,11 +267,6 @@ function onSeek(seconds: number) {
 <style scoped>
 .dialog-title {
   user-select: none;
-}
-/* The height of CastBar on a phone, where it lies over the dialog */
-.above-cast-bar {
-  --cast-bar: 116px;
-  padding-bottom: var(--cast-bar);
 }
 .player-row {
   display: flex;

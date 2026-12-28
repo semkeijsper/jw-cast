@@ -174,7 +174,7 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 - **`VideoPlayer.vue`** plays one file set from `playback.position`. Its `key` is the guid of the media, so another audio language gives a new player.
 - **A subtitle switch never reloads the video.** Only the `src` of the `<track>` changes, which the browser suite guards. Plyr misses that change, so `selectSubtitles()` tells it; Plyr's public setter would switch captions on.
 - **Captions that were switched off stay off**, also in the next visit. Plyr saves that but does not read it back, so `VideoPlayer` does.
-- **Phone:** turning it on its side fills the screen, if there was a tap just before (browsers demand one), and turning it back ends that. The transcript comes under the video there, and expands over the whole dialog to read along while casting. `--cast-bar` in `VideoDialog` is the height that `CastBar` covers.
+- **Phone:** turning it on its side fills the screen, if there was a tap just before (browsers demand one), and turning it back ends that. The transcript comes under the video there, and expands over the whole dialog to read along while casting.
 - **`useMediaItems()`** fetches the video in the URL separately in the site language (title), the audio language (files) and the subtitle language. A language that the video lacks is replaced for that video only, and the saved choice stays.
 
 ## Chromecast
@@ -183,9 +183,9 @@ All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, fo
 
 - **The TV is the source of truth.** `sync()` runs on every event of the SDK and makes `playback.cast` anew: what plays comes from the media session, and position, pause and volume from the SDK's `RemotePlayer`, which has what we asked for before the TV confirms it. The video travels along as `customData.videoKey`, so a reload, a second tab and a later visit know what plays. Keep no copy of what the SDK knows. The one state of our own is `cast.loading`, from the request until the TV reports the video.
 - **Never branch on which event a session starts with.** It differs per browser. `requestSession()` waits for the event instead of the SDK's promise, which can stay pending.
-- **A connected TV is where videos play.** `VideoDialog` then shows the name of the TV with a play button, or the connected icon when the open video plays there. A session that turns up while a video plays here (a rejoin, a cast from another tab) leaves that video alone (`keepLocal`).
+- **A connected TV is where videos play.** `VideoDialog` then shows the name of the TV with a play button, or the connected icon when the open video plays there. A session that turns up while a video plays here (a rejoin, a cast from another tab) leaves that video alone until it is paused.
 - **Until there is a session nothing changes here**, so closing the device picker is harmless. The TV starts at `playback.position`, or where it was when it gets another quality of the same video. When the cast ends, the local player goes on from the last position of the TV.
-- **A session without media** (the video ended, or the TV was joined idle) keeps `CastBar`, with a button to disconnect.
+- **A session without media** (the video ended, or the TV was joined idle) keeps `CastBar`, with a button to disconnect. The bar writes its height in `--cast-bar`, and `main.css` lets the page and every dialog end above it.
 - **Rejoining** uses the session id in `localStorage` (`castSessionId`): on load, 3 seconds later, and when the page becomes visible again. `requestSessionById` joins without a picker while the browser still holds the session, and does nothing otherwise. A joined TV is silent until `requestStatus()` asks what it plays. **There is no button to reconnect, on purpose:** the picker restarts a TV that is playing and stops its video.
 - **`?castdebug`** in the address, or `localStorage.castDebug`, shows a panel with a log to copy, because a phone has no console. It is for finding faults, so its text is untranslated. It stays until rejoining is confirmed on a real Chromecast.
 

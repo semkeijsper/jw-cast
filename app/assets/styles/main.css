@@ -28,6 +28,14 @@
 /* @nuxt/fonts only hosts a font that it finds in a plain declaration */
 html {
   font-family: 'Roboto', sans-serif;
-  /* So that what gets the focus does not end up under the app bar */
-  scroll-padding-top: 72px;
+  /* So that what gets the focus does not end up under one of the bars */
+  scroll-padding: 72px 0 var(--cast-bar, 0);
+}
+
+/* CastBar sets its height */
+.v-application {
+  padding-bottom: var(--cast-bar, 0);
+}
+.v-dialog {
+  bottom: var(--cast-bar, 0);
 }

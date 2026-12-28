@@ -38,6 +38,7 @@ const sdk = {
       getMediaSession: () => sdk.media,
       loadMedia: sdk.loadMedia,
       sendMessage: sdk.sendMessage,
+      setVolume: async() => {},
     } as unknown as Session;
     sdk.onSessionState({ sessionState, session: sdk.session });
   },
@@ -100,7 +101,6 @@ function installSdk() {
       sdk.onPlayerChange();
     }
 
-    setVolumeLevel() {}
     seek() {
       sdk.seek(this.player.currentTime);
     }
@@ -315,6 +315,30 @@ describe('the controls', () => {
     tv.setVolume(0.3);
     expect(volumeLevel.value).toBe(0.3);
     expect(isMuted.value).toBe(false);
+  });
+
+  it('keep the volume that was set while the TV answers earlier steps', () => {
+    vi.useFakeTimers();
+    tv.setVolume(0.3);
+    tv.setVolume(0.8);
+    sdk.plays('vid-A', { volumeLevel: 0.3 });
+    expect(volumeLevel.value).toBe(0.8);
+
+    // A TV with a fixed volume
+    vi.runAllTimers();
+    expect(volumeLevel.value).toBe(0.3);
+    vi.useRealTimers();
+  });
+
+  it('switch the subtitles before the TV confirms it, and back when it fails', () => {
+    let fail = (_error: string) => {};
+    Object.assign(sdk.media!, { editTracksInfo: (_: Media, _onSuccess: () => void, onError: typeof fail) => {
+      fail = onError;
+    } });
+    tv.toggleCaptions();
+    expect(playback().cast!.captions).toBe(false);
+    fail('timeout');
+    expect(playback().cast!.captions).toBe(true);
   });
 
   it('switch the subtitles, and know when there are none', () => {

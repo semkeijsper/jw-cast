@@ -22,11 +22,11 @@ vi.mock('~/common/api', async original => ({
 }));
 
 // The real one needs a browser that plays video
-const { element } = vi.hoisted(() => ({ element: { paused: true, currentTime: 0 } }));
+const { element } = vi.hoisted(() => ({ element: { currentTime: 0 } }));
 vi.mock('~/features/player/VideoPlayer.vue', () => ({
   default: defineComponent({
     name: 'VideoPlayer',
-    emits: ['error'],
+    emits: ['error', 'update:playing'],
     setup(_, { expose }) {
       expose({ video: element });
       return () => h('div', { class: 'video-player' });
@@ -41,6 +41,7 @@ mockNuxtImport('useCast', original => () => ({ ...original(), ...tv }));
 
 let wrapper: Awaited<ReturnType<typeof mountSuspended>>;
 const dialog = () => document.querySelector('.v-overlay-container')!;
+const player = () => wrapper.findComponent({ name: 'VideoPlayer' }).vm;
 const plays = () => !!dialog().querySelector('.video-player');
 const playButton = () => dialog().querySelector<HTMLElement>('.player-overlay button[aria-label="Play"]');
 const playback = () => usePlaybackStore();
@@ -56,7 +57,7 @@ function castEnds() {
 
 beforeEach(async() => {
   Object.assign(tv, { isConnected: ref(false), castDeviceName: ref(''), castMedia: vi.fn(), seekTo: vi.fn() });
-  Object.assign(element, { paused: true, currentTime: 0 });
+  element.currentTime = 0;
   wrapper = await mountSuspended(VideoDialog, { route: '/en' });
 });
 afterEach(() => {
@@ -81,16 +82,17 @@ describe('with a TV connected', () => {
     expect(tv.castMedia).toHaveBeenCalledWith('vid-A.mp4', expect.objectContaining({ title: 'vid-A' }), 'vid-A.vtt');
   });
 
-  it('leaves a video alone that already plays here, until the next one', async() => {
+  it('leaves a video alone that already plays here, until it is paused', async() => {
     await open('vid-A');
-    element.paused = false;
+    player().$emit('update:playing', true);
     tv.isConnected.value = true;
     await flushPromises();
     expect(plays()).toBe(true);
 
-    await open('vid-B');
-    await vi.waitFor(() => expect(playButton()).toBeTruthy());
+    player().$emit('update:playing', false);
+    await nextTick();
     expect(plays()).toBe(false);
+    expect(playButton()).toBeTruthy();
   });
 
   it('takes a video over that is only paused here', async() => {
@@ -109,7 +111,7 @@ describe('with a TV connected', () => {
 
 it('offers to try again when the video stops with an error, or to play it on the TV', async() => {
   await open('vid-A');
-  wrapper.findComponent({ name: 'VideoPlayer' }).vm.$emit('error');
+  player().$emit('error');
   await nextTick();
   expect(plays()).toBe(false);
   const retry = () => dialog().querySelector<HTMLElement>('.player-overlay .v-alert button');

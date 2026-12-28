@@ -7,6 +7,8 @@
       playsinline
       :poster="poster"
       @error="emit('error')"
+      @pause="onPause"
+      @play="playing = true"
       @timeupdate="onTimeUpdate"
     >
       <!-- Best quality first, so the browser starts on the file that Plyr settles on -->
@@ -77,6 +79,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ error: [] }>();
+const playing = defineModel<boolean>('playing', { required: true });
 const transcript = defineModel<boolean>('transcript', { required: true });
 const fullscreen = defineModel<boolean>('fullscreen', { required: true });
 
@@ -97,6 +100,11 @@ function onTimeUpdate() {
   if (player && video.value!.readyState > 0) {
     playback.position = video.value!.ended ? 0 : video.value!.currentTime;
   }
+}
+
+// Plyr pauses while the seek bar is dragged, and plays on after that
+function onPause() {
+  playing.value = !video.value!.paused || !!player!.elements.container!.querySelector('[play-on-seeked]');
 }
 
 // Plyr looks for the language again when a track is added, but it misses a
@@ -171,6 +179,7 @@ onMounted(() => {
 watch(() => props.subtitleUrl, selectSubtitles, { flush: 'post' });
 
 onBeforeUnmount(() => {
+  playing.value = false;
   if (player!.pip) {
     player!.pip = false;
   }

@@ -2,7 +2,7 @@ import type { Tv } from './tv';
 import type { Page } from 'playwright-core';
 import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { browserSetup, resolveNames, SITE_LOCALE, VIDEO_LANK, waitForData } from './helpers';
+import { browserSetup, resolveNames, SITE_LOCALE, startPlayback, VIDEO_LANK, waitForData } from './helpers';
 import { installTv } from './tv';
 
 /**
@@ -161,13 +161,32 @@ describe('casting', async() => {
     expect(await valueOf('lblVolumeLevel')).toBe(1);
   });
 
+  it('leaves the volume where it was let go, while the TV still answers', async() => {
+    await setTv({ delay: 150 });
+    const track = (await bar().locator('.volume-slider').boundingBox())!;
+    const y = track.y + track.height / 2;
+    await page.mouse.move(track.x + track.width - 8, y);
+    await page.mouse.down();
+    for (let x = track.width - 8; x > track.width / 4; x -= 8) {
+      await page.mouse.move(track.x + x, y);
+      await page.waitForTimeout(20);
+    }
+    const picked = await valueOf('lblVolumeLevel');
+    await page.mouse.up();
+    expect(picked).toBeLessThan(0.5);
+    await page.waitForTimeout(2500);
+    expect(await valueOf('lblVolumeLevel')).toBe(picked);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tv')!).volume.level)).toBe(picked);
+    await setTv({ delay: 0 });
+  });
+
   it('switches the subtitles off and on', async() => {
     await button('btnDisableSubtitles').click();
     await button('btnEnableSubtitles').waitFor();
-    expect((await tv()).media!.activeTrackIds).toEqual([]);
+    await expect.poll(async() => (await tv()).media!.activeTrackIds).toEqual([]);
     await button('btnEnableSubtitles').click();
     await button('btnDisableSubtitles').waitFor();
-    expect((await tv()).media!.activeTrackIds).toEqual([1]);
+    await expect.poll(async() => (await tv()).media!.activeTrackIds).toEqual([1]);
   });
 
   it('finds a video again that plays on after the page was closed', async() => {
@@ -224,6 +243,31 @@ describe('casting', async() => {
     await slider('lblProgressBar').waitFor();
     const before = await valueOf('lblProgressBar');
     await expect.poll(() => valueOf('lblProgressBar'), { timeout: 5000 }).toBeGreaterThan(before + 1);
+  });
+
+  it('leaves a video that plays here alone until it is paused, and then plays it', async() => {
+    await page.evaluate(() => {
+      (window as unknown as { tv: Tv }).tv.drop();
+      localStorage.setItem('tv', JSON.stringify({ ...JSON.parse(localStorage.getItem('tv')!), media: undefined }));
+    });
+    await bar().waitFor({ state: 'detached' });
+    await startPlayback(page);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await bar().waitFor();
+    expect(await plays()).toBe(1);
+
+    // Plyr pauses for this
+    const seekBar = (await page.locator('.plyr [data-plyr="seek"]').boundingBox())!;
+    await page.mouse.move(seekBar.x + seekBar.width / 2, seekBar.y + seekBar.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector<HTMLVideoElement>('.plyr video')!.paused);
+
+    await page.keyboard.press('k');
+    await page.locator('.player-overlay').getByRole('button').click();
+    await slider('lblProgressBar').waitFor();
+    expect((await tv()).loaded!.currentTime).toBeGreaterThan(100);
   });
 
   it('stops, and plays on here', async() => {

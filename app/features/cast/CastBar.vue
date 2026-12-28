@@ -2,6 +2,7 @@
   <v-slide-y-reverse-transition>
     <v-card
       v-if="cast || isConnected"
+      ref="bar"
       class="cast-bar px-4 py-2"
       :class="{ 'cast-bar-desktop': mdAndUp }"
       elevation="5"
@@ -135,6 +136,12 @@ const {
 
 const cast = computed(() => playback.cast);
 
+// The page and the dialogs end above the bar
+const bar = useTemplateRef('bar');
+watch([() => !!cast.value, isConnected, mdAndUp], () => {
+  document.documentElement.style.setProperty('--cast-bar', `${bar.value?.$el.offsetHeight ?? 0}px`);
+}, { flush: 'post' });
+
 // Dragging, a held key and quick taps end in one jump, not in one for each step
 const target = ref<number | null>(null);
 const time = computed(() => target.value ?? cast.value?.position ?? 0);
@@ -168,7 +175,6 @@ watch(() => !cast.value || cast.value.loading, () => {
 </script>
 
 <style scoped>
-/* VideoDialog leaves this height free on a phone: --cast-bar */
 .cast-bar {
   position: fixed;
   bottom: 0;
