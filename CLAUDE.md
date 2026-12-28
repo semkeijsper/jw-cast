@@ -60,7 +60,6 @@ One plain question, never a code review:
 | Routing | Vue Router 4 via Nuxt pages/ |
 | Video player | Plyr (dynamic import, client-only) |
 | Chromecast | Google Cast Web Sender SDK (Default Media Receiver) |
-| Carousel | Swiper 14 via `swiper/vue` |
 | HTTP client | `$fetch` (Nuxt built-in, via ofetch) via typed wrappers in `common/api.ts` and `features/search/searchApi.ts` |
 | Analytics | Google Analytics 4 via `nuxt-gtag` module (measurement ID in `nuxt.config.ts`; SPA page views rely on GA4 Enhanced Measurement history tracking). Only in a build with `GOOGLE_ANALYTICS=true`, see Deployment |
 | Package manager | pnpm (node >= 22) |
@@ -106,10 +105,9 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 - Scoped CSS (plain, not SCSS) inside `.vue` files; page-wide rules live in `assets/styles/main.css`
 - Props that every button, list, field or slider repeats are Vuetify `defaults` in `nuxt.config.ts`
 - Icons are imported from `@mdi/js` where they are used, so a build holds only those. A button with only an icon needs an `aria-label` from `t(key)`; the browser suite finds it by that name
-- Vuetify grid (`v-container`, `v-row`, `v-col`) for layout; use `<PageSection>` for the centered max-width page sections
+- Vuetify grid (`v-container`, `v-row`, `v-col`) for layout; the width of the page is `$container-max-widths` in `settings.scss`
 - Responsive breakpoints via `useDisplay()`, which is auto-imported
 - Dark mode follows the device; Vuetify does that by itself
-- Image gradient overlay: `<div class="image-overlay">` inside `<v-img>` with `background: linear-gradient(...)`
 - Video/search result cards: always use the shared `VideoCard.vue` (`lank`, `src`, `title` props; it links to the video) — do not duplicate card markup in consumers
 
 ### TypeScript
@@ -134,9 +132,8 @@ Automated tests run under **Vitest** (see the Testing section), including the br
 
 Consequences for adding a locale block:
 - **`en` is the fallback of last resort and MUST stay complete** — including the jw-overlap keys above. If the translations fetch fails, `en` is all that's left; a missing key would render the raw key string.
-- **Every other locale block only carries what jw.org does NOT provide**: the bespoke shell copy (`guide`, `searchPlaceholder`, `searchFailed`, `loadFailed`, `retry`, `noTranscript`, `noResults`, `transcript`, `copy`) plus the three search **sort labels** (`sortRelevance` / `sortNewest` / `sortOldest`). Do not re-add jw-overlap keys to non-`en` blocks — they're redundant (runtime covers them, `en` covers failure).
-- **Sort labels come from the search API, verbatim.** jw.org has no translation key for them; fetch `search/results/:code/videos?...` and copy `sorts[].label` for `rel`/`newest`/`oldest` so the pre-query dropdown matches the labels the API returns post-query. (`SearchDialog` shows the sort dropdown before any query using these fallbacks; once a search runs, `response.sorts` labels take over.)
-- jw's positional placeholders are Java-style `%1$s`; `t()` does **no** interpolation — components substitute (see the `fmt` helper in `SearchDialog.vue`).
+- **Every other locale block only carries what jw.org does NOT provide**: the bespoke shell copy (`guide`, `searchPlaceholder`, `searchFailed`, `loadFailed`, `retry`, `noTranscript`, `noResults`, `transcript`, `copy`). Do not re-add jw-overlap keys to non-`en` blocks — they're redundant (runtime covers them, `en` covers failure).
+- jw's positional placeholders are Java-style `%1$s`; `t()` does **no** interpolation — components substitute.
 
 **Locale coverage is traffic-driven, not publisher-driven.** Blocks currently cover `en, nl, es, pt, fr, de, it, ja, ko, ru, pl, tl, cmn_hans, da, fi` (~96–97% of actual site users per analytics; Netherlands dominates, then IT/US/BE/CL/CN/DK). When extending, check real analytics — the biggest remaining gap is Hebrew (Israel), which is RTL and needs `isRTL` layout work. Language → jw `code`/`locale` mapping comes from `GET /languages/E/all` (e.g. Spanish=`S`/`es`, Portuguese-Brazil=`T`/`pt`, Chinese-Mandarin-Simplified=`CHS`/`cmn_hans`).
 
@@ -211,16 +208,10 @@ Failures set `castError` (rendered by `CastErrorSnackbar.vue`) and log to the co
 
 ## Search
 
-`features/search/SearchDialog.vue`:
-
-- **Infinite scroll** (not pagination). Page size `LIMIT = 12`; results accumulate in a `results` array, `fetchResponse(query, { append })` pushes the next page. A `v-intersect` sentinel at the bottom of the scroll region fetches the next `offset` when it enters view; `hasMore` = `results.length < insight.total.value`.
-- **Layout is a fixed header + inner-scroll body.** `v-card` is a flex column; the `v-toolbar` (search field) and a sort bar stay pinned while a `v-card-text.results-scroll` scrolls. The scroll region is height-capped on desktop (`@media (min-width: 960px) { max-height: min(70vh, 600px) }`) so one page always overflows — otherwise on tall viewports the sentinel is visible at load and auto-fetches a 2nd page. Mobile dialog is fullscreen and fills.
-- **Header** shows a live count (`searchResultsCountText` → "shown of total", grows as pages append) and the sort `v-select`. Both render from dialog open — before any query the count is a `v-skeleton-loader` and the sort dropdown uses the `sort*` uiStrings fallbacks (see UI Strings).
-- Sort (relevance / newest / oldest) and new queries reset to `offset 0` + clear `results` (debounced 400ms).
-- Stale responses are discarded via a latest-wins request id.
-- JWT is fetched lazily on first dialog open and refreshed on 401 with a single bounded retry.
-- Pasted jw.org finder / media-items links open the video directly, in the language of the link when neither the site language nor English has it; a link without a video surfaces the error alert.
-- Failed searches show a `v-alert`; zero results show the localized `noSearchResultsText` + `refineSearchResultsText`.
+- One list for everything: `v-infinite-scroll` asks `load()` for a page, or for the video when the text is a jw.org link, and shows the spinner, the retry and the empty state. Its `key` starts it over for each new query or sort order.
+- Each search has its own array of pages, so a late answer ends up in an array that is no longer shown.
+- `parseVideoLink` reads every link that holds a video key. A jw.org address without one goes to the search as text, which finds the video by the words in it.
+- The sort menu and the tips for an empty result are what jw.org sends along. Its messages are HTML and are shown as text.
 
 ## Testing
 
@@ -230,7 +221,7 @@ Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three proje
 - **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Specs of the language store and the composables, and component specs via `mountSuspended` (`VideoCard`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
 - **`e2e`** (`test/e2e/`) — see below.
 
-`unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into a `.ts` file of its own so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchLink.ts` and `transcript.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom, so filter/search interactions are covered by unit tests, not by mounting.
+`unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into a `.ts` file of its own so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchText.ts` and `transcript.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom: emit `update:modelValue` on the component instead.
 
 ### Browser suite (`pnpm test:e2e`)
 
@@ -256,7 +247,7 @@ Old Chromium for Linux is `<number>/chrome-linux.zip` under `https://commondatas
 
 ## Dependencies
 
-- **Keep one copy of `vue`**: `@nuxt/test-utils` can pull a second one alongside the app's, which splits Vuetify onto a different Vue runtime and breaks its directives (`v-intersect` → blank `v-img`s, dead swiper). Run `pnpm dedupe` if that happens.
+- **Keep one copy of `vue`**: `@nuxt/test-utils` can pull a second one alongside the app's, which splits Vuetify onto a different Vue runtime and breaks its directives (`v-intersect` → blank `v-img`s). Run `pnpm dedupe` if that happens.
 - `pnpm install` stops on a package with an install script that `allowBuilds` in `pnpm-workspace.yaml` does not name.
 
 ## Deployment

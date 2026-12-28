@@ -46,8 +46,8 @@
   $container-max-widths: (
     'md': 900px,
     'lg': 1185px,
-    'xl': 1785px,
-    'xxl': 1785px,
+    'xl': 1185px,
+    'xxl': 1185px,
   ),
 
   // Vuetify 2 card title (1.25rem / 500) instead of Material 3 title-large
@@ -56,4 +56,6 @@
   $card-title-font-weight: 500,
   $card-title-letter-spacing: 0.0125em,
   $card-title-line-height: 2rem,
+  $card-title-hyphens: none,
+  $card-title-white-space: normal,
 );

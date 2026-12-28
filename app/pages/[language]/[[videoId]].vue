@@ -1,44 +1,34 @@
 <template>
   <v-container>
-    <PageSection class="mt-3">
-      <!-- Page title — zero-width space keeps layout stable while loading -->
-      <span class="text-display-medium font-weight-bold">
-        {{ languageStore.translations.hdgVideos || '\u200D' }}
-      </span>
+    <!-- The zero-width character keeps the height while the title loads -->
+    <h1 class="text-display-medium font-weight-bold mt-3">
+      {{ languageStore.translations.hdgVideos || '\u200D' }}
+    </h1>
 
-      <v-row>
-        <v-col cols="12" lg="4" sm="6">
-          <LanguageSelect
-            class="mt-4"
-            :icon="mdiTranslate"
-            :items="languageStore.languages"
-            :label="languageStore.t('lnkLanguage')"
-            :model-value="languageStore.siteLanguage"
-            @update:model-value="router.push(`/${$event}`)"
-          />
-        </v-col>
-      </v-row>
+    <v-row class="mt-4 mb-8">
+      <v-col cols="12" lg="4" sm="6">
+        <LanguageSelect
+          :icon="mdiTranslate"
+          :items="languageStore.languages"
+          :label="languageStore.t('lnkLanguage')"
+          :model-value="languageStore.siteLanguage"
+          @update:model-value="router.push(`/${$event}`)"
+        />
+      </v-col>
+    </v-row>
 
-      <v-divider class="mt-8" />
-    </PageSection>
+    <v-divider />
 
-    <PageSection v-if="languageStore.failed || failed">
-      <LoadFailed @retry="retry" />
-    </PageSection>
+    <LoadFailed v-if="languageStore.failed || failed" class="mt-6" @retry="retry" />
+    <p v-else-if="isEmpty" class="mt-6">{{ languageStore.t('MsgNoContent') }}</p>
 
-    <PageSection v-else-if="isEmpty">
-      {{ languageStore.t('MsgNoContent') }}
-    </PageSection>
+    <template v-for="(category, i) in categories" :key="category.key">
+      <v-divider v-if="i > 0" class="mt-8" />
 
-    <VideoCategory
-      v-for="(category, i) in categories"
-      :key="category.key"
-      :category="category"
-      :divider="i < categories.length - 1"
-      :grid="category.key === 'LatestVideos'"
-    >
-      <GetNotifiedDialog v-if="category.key === 'LatestVideos'" />
-    </VideoCategory>
+      <VideoCategory :category="category" :grid="category.key === 'LatestVideos'">
+        <WhatsAppButton v-if="category.key === 'LatestVideos'" />
+      </VideoCategory>
+    </template>
   </v-container>
 </template>
 

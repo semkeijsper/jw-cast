@@ -43,17 +43,3 @@ export interface MediaFile {
   /** Missing when the video has no subtitles, and always at 144p */
   subtitles?: { url: string };
 }
-
-export interface WhatsAppChannel {
-  link: string;
-  ctaLabel: string;
-  description: string;
-  buttonLabel: string;
-}
-
-export interface TutorialStep {
-  /** One of `@mdi/js` */
-  icon: string;
-  title: string;
-  body: string;
-}
