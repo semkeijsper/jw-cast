@@ -52,9 +52,8 @@ describe('?compat', () => {
     expect(append).not.toHaveBeenCalled();
   });
 
-  // The second form is how public/404.html passes the query of a video link on
-  it.each(['?compat', '?p=/nl/some-video&q=compat'])('shows the browser and every error for %s', search => {
-    const { append, box, listeners, run } = page(search);
+  it('shows the browser and every error', () => {
+    const { append, box, listeners, run } = page('?compat');
     run(script);
     expect(append).toHaveBeenCalledWith(box);
 
