@@ -1,0 +1,11 @@
+<!-- For a browser that is too old or runs no JavaScript. The script tries the newest syntax in a build for Chromium 85 -->
+<div style="padding: 24px; font: 18px/1.5 sans-serif">
+  <p>JW Cast werkt niet in deze browser. Werk je apparaat bij, of gebruik een nieuwere browser.</p>
+  <p lang="en">JW Cast does not work in this browser. Update your device, or use a newer browser.</p>
+</div>
+<script>
+  try {
+    new Function('a ??= 0');
+    document.currentScript.previousElementSibling.remove();
+  } catch (error) {}
+</script>
