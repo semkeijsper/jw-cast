@@ -1,7 +1,7 @@
 <template>
   <v-slide-y-reverse-transition>
     <v-card
-      v-if="playback.cast || isConnected || reconnectable"
+      v-if="playback.cast || isConnected"
       class="cast-bar"
       :class="{ 'cast-bar-desktop': mdAndUp }"
       elevation="8"
@@ -19,36 +19,6 @@
           size="small"
           variant="text"
           @click="stopCasting"
-        />
-      </div>
-
-      <div v-else-if="!playback.cast && lastCast" class="d-flex align-center px-4 py-2">
-        <v-icon class="mr-2" color="primary" icon="mdi-cast" size="small" />
-
-        <div class="text-truncate text-body-2">
-          <span class="font-weight-medium">{{ lastCast.title }}</span>
-          <span v-if="lastCast.device" class="text-medium-emphasis"> &middot; {{ lastCast.device }}</span>
-        </div>
-
-        <v-spacer />
-
-        <v-btn
-          class="ml-2"
-          color="primary"
-          :loading="isAwaitingDevice"
-          size="small"
-          variant="tonal"
-          @click="reconnect"
-        >
-          {{ languageStore.t('castReconnect') }}
-        </v-btn>
-
-        <v-btn
-          density="comfortable"
-          icon="mdi-close"
-          size="small"
-          variant="text"
-          @click="forgetCast"
         />
       </div>
 
@@ -177,14 +147,8 @@ import { useDisplay } from 'vuetify';
 
 const { mdAndUp } = useDisplay();
 const playback = usePlaybackStore();
-const languageStore = useLanguageStore();
 const {
-  isAvailable,
-  isAwaitingDevice,
   isConnected,
-  lastCast,
-  reconnect,
-  forgetCast,
   isMuted,
   volumeLevel,
   canSeek,
@@ -203,7 +167,6 @@ const {
 } = useCast();
 
 const isConnecting = computed(() => !!playback.cast?.loading);
-const reconnectable = computed(() => isAvailable.value && !!lastCast.value);
 const isPaused = computed(() => !!playback.cast?.paused);
 const currentTime = computed(() => playback.cast?.position ?? 0);
 const duration = computed(() => playback.cast?.duration ?? 0);

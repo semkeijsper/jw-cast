@@ -1,6 +1,6 @@
 import type { MediaFile, Video } from '~/types';
 import { describe, expect, it } from 'vitest';
-import { downloadableFiles } from '~/utils/api';
+import { bestFile, downloadableFiles } from '~/utils/api';
 
 function video(labels: string[]): Video {
   return { files: labels.map(label => ({ label } as MediaFile)) } as Video;
@@ -14,5 +14,15 @@ describe('downloadableFiles', () => {
 
   it('returns an empty array for a null video', () => {
     expect(downloadableFiles(null)).toEqual([]);
+  });
+});
+
+describe('bestFile', () => {
+  it('picks the highest quality, which jw.org lists last', () => {
+    expect(bestFile(video(['144p', '240p', '720p']))?.label).toBe('720p');
+  });
+
+  it('has nothing to pick without files', () => {
+    expect(bestFile(video(['144p']))).toBeUndefined();
   });
 });

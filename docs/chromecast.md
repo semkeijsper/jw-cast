@@ -80,21 +80,24 @@ The `CastSession` constructor does not read existing media and never sends `GET_
 ## Unverified, test these first
 
 1. **A fresh cast on Android Chrome and desktop Chrome.** Expect the CastBar and the poster placeholder as soon as the device is picked and the session starts.
-2. **Reload mid-cast.** Identity comes from `MediaInfo.customData.videoKey`. This assumes the Default Media Receiver returns `customData` in its status. If it does not, the CastBar still returns but the dialog will not recognise its own video and will build a local player. The fallback is to persist the key in `lastCast`.
+2. **Reload mid-cast.** Identity comes from `MediaInfo.customData.videoKey`. This assumes the Default Media Receiver returns `customData` in its status. If it does not, the CastBar still returns but the dialog will not recognise its own video and will build a local player. The fallback is to persist the key beside the stored session id.
 3. **A hung picker.** If the button spins forever with no session event in the trace, `PresentationRequest.start()` itself is not settling, which the page cannot fix. Capture the trace.
 4. **Handoff position.** `LoadRequest.currentTime` plus a corrective seek when the receiver is more than 5 s off.
 
 Use `?castdebug` on staging and copy the trace from the on-screen panel.
 
-## Reconnecting after the page went away
+## Rejoining after the page went away
 
-On staging (Android, 2026-12-22), closing the tab mid-cast and opening the site again does **not** rejoin, although `ORIGIN_SCOPED` auto-join should cover a new tab. The cause is unknown; there is no trace of it yet. What the source says:
+Closing the tab mid-cast and opening the site again does not auto-join on Chrome for Android, although `ORIGIN_SCOPED` suggests it would. What the source says:
 
 - Auto-join is `new PresentationRequest(url).reconnect("auto-join")` at `initialize`. Whether it resolves is decided by the browser, not the SDK. Nothing in the SDK persists a session.
-- `requestSessionById(id)` is `reconnect("cast-session_" + id)`: no picker, and a silent no-op when the browser does not know the session (its rejection handler is empty).
-- `requestSession()` towards a device that already runs the same receiver app is expected to join the running app without restarting it. This is general Cast behaviour, not something the sender source shows. **Unverified on hardware**, and the reconnect row depends on it.
+- `chrome.cast.requestSessionById(id)` is `reconnect("cast-session_" + id)`: no picker, and a silent no-op when the browser does not hold the session (its rejection handler is empty). It lives on `chrome.cast` only; `cast.framework.CastContext` has no such method. It throws when called before `initialize`.
+- Chrome on Android (`components/media_router/browser/android/.../caf/` in Chromium):
+  - `CafMediaRouteProvider.joinRoute` accepts a `cast-session_<id>` presentation from any tab while Chrome holds a session with that id (`canJoinExistingSession`). `auto-join` after the last page closed is only accepted from the same tab and origin (`canAutoJoin`), which is why a reopened tab does not auto-join.
+  - `CafBaseMediaRouteProvider.createRoute`, which is what the picker leads to, ends the session Chrome holds and launches again, and `CastOptionsProvider` sets `setRelaunchIfRunning(true)`, `setResumeSavedSession(false)` and `setEnableReconnectionService(false)`. So `requestSession()` towards a device that is already playing restarts the receiver and stops the video. **Seen on hardware 2026-12-28** (Chrome on Android, staging).
+  - Chrome keeps the session after the last page closes, so `requestSessionById` can work from a new tab as long as the Chrome process lives. **Unverified on hardware.** Once Chrome has dropped the session there is no way to rejoin from the web without restarting the receiver.
 
-What the app does about it is in `CLAUDE.md` → Chromecast → Reconnecting on a later visit. To diagnose the missing auto-join, open staging with `?castdebug`, cast, close the tab, reopen with `?castdebug` and copy the trace: `cast configured` shows `joined` and `remembered`, and any session state event that follows shows whether the silent rejoin landed.
+What the app does about it is in `CLAUDE.md` → Chromecast → Rejoining on a later visit. To diagnose a rejoin, open staging with `?castdebug`, cast, close the tab, reopen with `?castdebug` and copy the trace: `cast configured` shows `joined` and `remembered`, `rejoin` marks each attempt, and a `session state` line after it shows that the rejoin landed.
 
 ## Device observations (July 2026)
 
