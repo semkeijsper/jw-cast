@@ -105,19 +105,19 @@ export default defineNuxtConfig({
       // `nl.html`, because GitHub sends `/nl` on to `/nl/` for `nl/index.html`
       autoSubfolderIndex: false,
     },
+    hooks: {
+      'prerender:generate'(route) {
+        if (route.fileName?.endsWith('.html')) {
+          route.contents = addHead(route.contents!, route.route);
+        }
+      },
+    },
   },
 
   // Vite minifies already, and cssnano writes `:is()`, which is Chromium 88
   postcss: { plugins: { cssnano: false } },
 
   hooks: {
-    'nitro:init'(nitro) {
-      nitro.hooks.hook('prerender:generate', route => {
-        if (route.fileName?.endsWith('.html')) {
-          route.contents = addHead(route.contents!, route.route);
-        }
-      });
-    },
     'nitro:build:public-assets'(nitro) {
       writeFileSync(`${nitro.options.output.publicDir}/sitemap.xml`, sitemap());
     },
