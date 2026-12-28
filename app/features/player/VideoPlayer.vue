@@ -10,7 +10,7 @@
     >
       <!-- Best quality first, so the browser starts on the file that Plyr settles on -->
       <source
-        v-for="file in downloadableFiles(media).reverse()"
+        v-for="file in downloadableFiles(media)"
         :key="file.checksum"
         :size="Number.parseInt(file.label)"
         :src="file.progressiveDownloadURL"

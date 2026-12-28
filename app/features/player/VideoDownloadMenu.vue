@@ -8,7 +8,7 @@
       <v-list-subheader>{{ languageStore.t('btnDownload') }}</v-list-subheader>
 
       <v-list-item
-        v-for="file in downloadableFiles(media).reverse()"
+        v-for="file in downloadableFiles(media)"
         :key="file.checksum"
         :href="file.progressiveDownloadURL"
         :prepend-icon="mdiDownload"

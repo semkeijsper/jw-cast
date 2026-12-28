@@ -56,7 +56,7 @@
                   v-else
                   :aria-label="languageStore.t('btnPlay')"
                   color="primary"
-                  :disabled="!bestFile(videoMedia)"
+                  :disabled="!bestFile"
                   :icon="mdiPlay"
                   :loading="loading"
                   size="x-large"
@@ -233,10 +233,10 @@ watch(cast, (now, was) => {
   }
 });
 
+const bestFile = computed(() => videoMedia.value && downloadableFiles(videoMedia.value)[0]);
 function onPlayOnTv() {
-  const file = bestFile(videoMedia.value);
-  if (file && video.value) {
-    castMedia(file.progressiveDownloadURL, video.value, subtitleUrl.value);
+  if (bestFile.value && video.value) {
+    castMedia(bestFile.value.progressiveDownloadURL, video.value, subtitleUrl.value);
   }
 }
 
