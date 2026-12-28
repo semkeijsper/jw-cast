@@ -12,7 +12,7 @@ This file provides guidance for AI assistants working in this repository.
 |---|---|---|
 | App | The **old** Vue 2 + Vuetify 2 build | The rework: Nuxt 4 + Vue 3 + Vuetify 4 + TypeScript |
 | Deployed at | https://jwcast.semdev.nl — **live, ~300 unique users/month** | https://semkeijsper.github.io/jw-cast-staging/ |
-| How | `git subtree push` to this repo's `gh-pages` branch (Jekyll-served) | Force-push to the `jw-cast-staging` mirror repo, which builds and deploys via Actions |
+| How | `git subtree push` to this repo's `gh-pages` branch (Jekyll-served) | Push to the `jw-cast-staging` mirror repo, which builds and deploys via Actions |
 
 The rework has **no production deploy yet** — staging is the only place it runs. Treat the live Vue 2 site on `master` as untouchable: it serves real users and none of the work described here has shipped to it.
 
@@ -26,7 +26,7 @@ The rework has **no production deploy yet** — staging is the only place it run
 - **Never push straight to the trunk**, `feature/nuxt-4-migration`. Push your own branch often, so that no work is lost.
 - **Run the code-review and security-review skills on every pull request** and fix the findings.
 - **GitHub checks nothing on a pull request.** The only workflow builds and deploys staging, and runs no lint or tests. So check on your own machine, merged with the newest trunk: `pnpm lint`, `pnpm test`, `pnpm build` (which also type-checks), and `pnpm test:e2e` when the change touches the player. `pnpm lint` covers `app/` only.
-- **Merge it yourself** into the trunk once all of that is green. Sem does not review code.
+- **Merge it yourself** into the trunk once all of that is green, with a merge commit: squashing or rebasing gives commits new ids, and git then refuses the staging push. Sem does not review code.
 - **Deploy merged work to staging without asking**, following Deployment → Staging deploy steps. Afterwards test the change there and tell Sem what went live and how to try it. A change to docs alone needs no deploy.
 - **Write the test first** for anything with branching logic. Keep logic in plain functions in `utils/` that need no Nuxt or browser.
 - The specs for what you changed finish within 10 seconds; lint, test and build together within 2 minutes.
@@ -76,7 +76,7 @@ pnpm lint             # Run ESLint (lint:fix to autofix)
 pnpm preview          # Preview the built output
 pnpm test             # Run the unit + nuxt Vitest projects (test:watch for watch mode)
 pnpm test:e2e         # Run the browser suite (builds the app, needs network)
-pnpm deploy:staging   # Force-push the current branch to the staging mirror (the only deploy this branch has)
+pnpm deploy:staging   # Force-push the current branch to the staging mirror; read Deployment → Staging deploy steps first
 ```
 
 `build` uses nitro's `github_pages` preset rather than plain `nuxt generate`. The output is identical except for a `.nojekyll` marker. Staging doesn't need it (an artifact deploy never runs Jekyll), but keep it: a *branch-based* Pages deploy does run Jekyll, and Jekyll drops `_`-prefixed directories — i.e. all of `_nuxt/` and `_fonts/` — so the marker is load-bearing the day this branch takes over the production Pages site.
@@ -464,7 +464,7 @@ Flattening layers into `:not(#\#)` specificity padding roughly triples the raw C
 
 **Staging is the only deploy target for this branch.** Production (https://jwcast.semdev.nl) still serves the Vue 2 app built from `master`, deployed by `git subtree push --prefix dist origin gh-pages` from that branch — that is `master`'s workflow and has nothing to do with the code here. Do not push this branch's build output to `gh-pages`; it would replace the live site for its ~300 monthly users.
 
-`semkeijsper/jw-cast-staging` is a **pure mirror** — its `master` is an exact copy of whatever branch is under test, with **no commits of its own**. Pushing to it triggers `.github/workflows/staging.yml`, which installs, builds, and deploys the result as a **Pages artifact** (so Jekyll never runs, unlike the legacy branch-based production deploy). The force-push is intended: `--force-with-lease` would just fail on the first push from a different branch.
+`semkeijsper/jw-cast-staging` is a **pure mirror** — its `master` is an exact copy of whatever branch is under test, with **no commits of its own**. Pushing to it triggers `.github/workflows/staging.yml`, which installs, builds, and deploys the result as a **Pages artifact** (so Jekyll never runs, unlike the legacy branch-based production deploy).
 
 `public/404.html` handles GitHub Pages' lack of server-side routing by encoding the path into a query param, which an inline head script in `nuxt.config.ts` restores before the router boots. `pathSegmentsToKeep` in 404.html is the number of leading path segments belonging to the deployment root (0 at a custom domain, 1 under a project page like staging); the restore script prepends `baseURL` back onto the decoded path.
 
@@ -473,13 +473,12 @@ Flattening layers into `:not(#\#)` specificity padding roughly triples the raw C
 Needs the remote once: `git remote add staging https://github.com/semkeijsper/jw-cast-staging.git`.
 
 ```bash
-git fetch origin feature/nuxt-4-migration && git checkout --detach FETCH_HEAD   # the newest trunk
-git fetch staging master && git merge-base --is-ancestor FETCH_HEAD HEAD        # must succeed
-pnpm lint && pnpm test && pnpm build && pnpm test:e2e
-pnpm deploy:staging     # git push staging HEAD:master --force
+git fetch origin feature/nuxt-4-migration && git checkout --detach FETCH_HEAD &&   # the newest trunk
+pnpm lint && pnpm test && pnpm build && pnpm test:e2e &&
+git push staging HEAD:master
 ```
 
-If the ancestor check fails, staging serves work that is not in the trunk yet, and the push would take it offline: get that work merged first.
+This push has no `--force` on purpose. When git refuses it, staging serves work that is not in the trunk yet, or somebody deployed something newer: get that work merged, or start again from the newest trunk. `pnpm deploy:staging` does force and takes such work offline, so use it only to try out a branch that already contains what staging serves.
 
 Never put `[skip ci]` in a commit or merge message. Staging receives the same commits, so its deploy would be skipped too.
 
