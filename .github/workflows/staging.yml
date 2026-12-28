@@ -1,0 +1,42 @@
+name: Deploy staging
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: staging-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    # The main repo holds this file too, and must not deploy
+    if: github.repository == 'semkeijsper/jw-cast-staging'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      NUXT_APP_BASE_URL: /jw-cast-staging/
+      NUXT_PUBLIC_SITE_URL: https://semkeijsper.github.io/jw-cast-staging
+    steps:
+      - uses: actions/checkout@v7
+      - run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install
+      - run: pnpm build
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .output/public
+      - id: deployment
+        uses: actions/deploy-pages@v5
