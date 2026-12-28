@@ -23,7 +23,6 @@ export default defineNuxtConfig({
   modules: [
     'vuetify-nuxt-module',
     '@pinia/nuxt',
-    '@nuxt/eslint',
     '@nuxt/fonts',
     'nuxt-gtag',
   ],
@@ -79,12 +78,6 @@ export default defineNuxtConfig({
 
   fonts: {
     families: [{ name: 'Roboto', weights: [400, 500, 700], styles: ['normal'] }],
-  },
-
-  eslint: {
-    config: {
-      standalone: false,
-    },
   },
 
   vuetify: {
