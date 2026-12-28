@@ -62,6 +62,7 @@
                     v-else
                     :aria-label="languageStore.t('btnPlay')"
                     color="primary"
+                    :disabled="!bestFile(videoMedia)"
                     icon="mdi-play"
                     :loading="subtitleLoading"
                     size="x-large"
@@ -187,7 +188,14 @@ const {
 const cast = computed(() =>
   playback.cast?.videoKey === uiStore.selectedVideo?.languageAgnosticNaturalKey ? playback.cast : null,
 );
-const onTv = computed(() => isConnected.value || !!cast.value);
+// A session that turns up while a video plays here (a rejoin, a cast from
+// another tab) does not take that video away
+const keepLocal = ref(false);
+watch(isConnected, connected => {
+  const video = playerHost.value?.querySelector('video');
+  keepLocal.value = connected && !!video && !video.paused;
+});
+const onTv = computed(() => !!cast.value || (isConnected.value && !keepLocal.value));
 
 function onPlayOnTv() {
   const file = bestFile(videoMedia.value);
@@ -200,6 +208,10 @@ const transcriptTime = computed(() => cast.value?.position ?? playback.position)
 function onSeekTranscript(seconds: number) {
   if (cast.value) {
     castSeekTo(seconds);
+  }
+  else if (onTv.value) {
+    // Nothing plays yet; the play button casts from here
+    playback.position = seconds;
   }
   else {
     playerSeekTo(seconds);
@@ -257,6 +269,9 @@ const { seekTo: playerSeekTo } = usePlyrPlayer(playerHost, {
 // receiver was. `playback.cast` still being set means the dialog merely moved
 // on to another video.
 watch(cast, (now, was) => {
+  if (now) {
+    keepLocal.value = false;
+  }
   if (was && !now && !playback.cast) {
     const finished = was.duration > 0 && was.position >= was.duration - 3;
     playback.position = finished ? 0 : was.position;
@@ -266,6 +281,7 @@ watch(cast, (now, was) => {
 watch(() => uiStore.selectedVideo?.languageAgnosticNaturalKey, () => {
   uiStore.setTranscriptPanel(false);
   playback.position = 0;
+  keepLocal.value = false;
 });
 
 watch(dialog, open => {

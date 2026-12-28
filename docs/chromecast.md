@@ -80,7 +80,7 @@ The `CastSession` constructor does not read existing media and never sends `GET_
 ## Unverified, test these first
 
 1. **A fresh cast on Android Chrome and desktop Chrome.** Expect the CastBar and the poster placeholder as soon as the device is picked and the session starts.
-2. **Reload mid-cast.** Identity comes from `MediaInfo.customData.videoKey`. This assumes the Default Media Receiver returns `customData` in its status. If it does not, the CastBar still returns but the dialog will not recognise its own video and will build a local player. The fallback is to persist the key in `lastCast`.
+2. **Reload mid-cast.** Identity comes from `MediaInfo.customData.videoKey`. This assumes the Default Media Receiver returns `customData` in its status. If it does not, the CastBar still returns but the dialog will not recognise its own video and will build a local player. The fallback is to persist the key beside the stored session id.
 3. **A hung picker.** If the button spins forever with no session event in the trace, `PresentationRequest.start()` itself is not settling, which the page cannot fix. Capture the trace.
 4. **Handoff position.** `LoadRequest.currentTime` plus a corrective seek when the receiver is more than 5 s off.
 

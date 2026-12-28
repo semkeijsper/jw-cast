@@ -21,18 +21,9 @@ import type {
 const RECEIVER_APP_ID = 'CC1AD845';
 const MEDIA_NAMESPACE = 'urn:x-cast:com.google.cast.media';
 const SUBTITLE_TRACK_ID = 1;
-const LAST_CAST_KEY = 'lastCast';
-// How long past the expected end a cast is still rejoined. The end is only an
-// estimate: a pause or seek from another device moves it without telling us
-const LAST_CAST_GRACE_MS = 20 * 60_000;
+const SESSION_ID_KEY = 'castSessionId';
 // A desktop browser that just started has not found its devices yet
 const REJOIN_RETRY_MS = 3000;
-
-/** The cast this browser last saw running, kept so a later visit can rejoin it. */
-interface LastCast {
-  sessionId: string;
-  expiresAt: number;
-}
 
 const isAvailable = ref(false);
 // The device picker is open, or the picked device is still starting
@@ -57,9 +48,6 @@ let loadId = 0;
 let loading = false;
 let onSessionReady: ((session: CastSession) => void) | null = null;
 let statusRequestId = 0;
-let lastCast: LastCast | null = null;
-// The receiver keeps reporting its media until a stop it was asked for lands
-let stopping = false;
 
 function castWindow() {
   return window as unknown as CastWindow;
@@ -69,54 +57,36 @@ function currentMedia() {
   return context?.getCurrentSession()?.getMediaSession() ?? null;
 }
 
-function forgetCast() {
-  lastCast = null;
+function storedSessionId() {
   try {
-    localStorage.removeItem(LAST_CAST_KEY);
+    return localStorage.getItem(SESSION_ID_KEY);
   }
   catch {
-    // Storage is unavailable, so nothing was kept
+    return null;
   }
 }
 
-function rememberCast(sessionId: string, remainingSeconds: number) {
-  const expiresAt = Date.now() + remainingSeconds * 1000 + LAST_CAST_GRACE_MS;
-  // sync() runs every second while playing, and the expected end barely moves
-  if (lastCast?.sessionId === sessionId && Math.abs(lastCast.expiresAt - expiresAt) < 15_000) {
-    return;
-  }
-  lastCast = { sessionId, expiresAt };
+function storeSessionId(sessionId: string) {
   try {
-    localStorage.setItem(LAST_CAST_KEY, JSON.stringify(lastCast));
+    localStorage.setItem(SESSION_ID_KEY, sessionId);
   }
   catch {
-    // Storage is unavailable; the cast just cannot be rejoined on a later visit
+    // Storage is unavailable; the session just cannot be rejoined on a later visit
   }
 }
 
-function restoreLastCast() {
-  try {
-    lastCast = JSON.parse(localStorage.getItem(LAST_CAST_KEY) ?? 'null') as LastCast | null;
-  }
-  catch {
-    lastCast = null;
-  }
-}
-
-// Joins the remembered session while the browser still holds it. There is no
-// picker fallback: asking for a session on a device restarts its receiver,
-// which stops the video this is trying to get back to
+// Joins the last session while the browser still holds it, and does nothing
+// once it is gone. There is no picker fallback: asking for a session on a
+// device restarts its receiver, which stops the video this is trying to get
+// back to
 function rejoin() {
-  if (!lastCast || context?.getCurrentSession()) {
-    return;
-  }
-  if (lastCast.expiresAt < Date.now()) {
-    forgetCast();
+  const sessionId = storedSessionId();
+  if (!sessionId || isAwaitingDevice.value || context?.getCurrentSession()) {
     return;
   }
   castLog('rejoin');
   try {
-    castWindow().chrome!.cast.requestSessionById(lastCast.sessionId);
+    castWindow().chrome!.cast.requestSessionById(sessionId);
   }
   catch (error) {
     castLog('rejoin failed', errorCodeOf(error));
@@ -140,11 +110,6 @@ function sync(sessionEnded = false) {
   }
   const media = sessionEnded ? null : currentMedia();
   if (!media) {
-    // The video finished or was stopped on the receiver. A session that ends
-    // may only be this sender losing its connection, so that stays remembered
-    if (playback.cast && !sessionEnded) {
-      forgetCast();
-    }
     playback.cast = null;
     return;
   }
@@ -158,10 +123,6 @@ function sync(sessionEnded = false) {
     duration: media.media?.duration ?? 0,
     paused: media.playerState === 'PAUSED',
   };
-  const session = context?.getCurrentSession();
-  if (session && !stopping) {
-    rememberCast(session.getSessionId(), playback.cast.paused ? 0 : playback.cast.duration - playback.cast.position);
-  }
 }
 
 // A joined session only learns about its media from MEDIA_STATUS broadcasts,
@@ -209,6 +170,7 @@ function configure() {
       // A session the user just started reports RESUMED rather than STARTED
       // when the browser sends no receiver action first (Chrome on Android)
       if (session && (event.sessionState === SESSION_STARTED || event.sessionState === SESSION_RESUMED)) {
+        storeSessionId(session.getSessionId());
         onSessionReady?.(session);
         requestStatus(session);
       }
@@ -217,15 +179,13 @@ function configure() {
         // Abandon a load the receiver will never answer
         loadId++;
         loading = false;
-        stopping = false;
       }
       sync(ended);
     });
 
     // Auto-join can finish before the listener above is attached
     const session = instance.getCurrentSession();
-    restoreLastCast();
-    castLog('cast configured', { castState: instance.getCastState(), joined: !!session, remembered: !!lastCast });
+    castLog('cast configured', { castState: instance.getCastState(), joined: !!session, remembered: !!storedSessionId() });
     if (session) {
       requestStatus(session);
       sync();
@@ -412,8 +372,6 @@ function toggleCaptions() {
 }
 
 function stopCasting() {
-  forgetCast();
-  stopping = !!context?.getCurrentSession();
   context?.endCurrentSession(true);
 }
 
