@@ -57,6 +57,19 @@ describe('the address', async() => {
     expect(path()).toBe(`/${SITE_LOCALE}`);
   });
 
+  it('keeps the video open when Escape ends a search for a language', async() => {
+    page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`);
+    const field = page.getByRole('combobox', { name: names.lblSubtitles, exact: true });
+    await field.click();
+    await field.fill('zzzz');
+    await page.getByText(names.noSearchResultsText!).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByText(names.noSearchResultsText!).waitFor({ state: 'hidden' });
+    // Long enough for the video to close
+    await page.waitForTimeout(500);
+    expect(path()).toBe(`/${SITE_LOCALE}/${VIDEO_LANK}`);
+  });
+
   it('opens a shared video, and the catalog after it', async() => {
     page = await createPage(`/${SITE_LOCALE}/${VIDEO_LANK}`);
     await opened();
