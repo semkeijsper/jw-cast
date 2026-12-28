@@ -17,7 +17,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Video } from '~/types';
+import type { Video } from '~/common/types';
 
 defineProps<{ videos: Video[] }>();
 

@@ -109,7 +109,7 @@
 </template>
 
 <script setup lang="ts">
-import type { SubtitleCue } from '~/types';
+import type { SubtitleCue } from '~/common/types';
 
 const props = defineProps<{
   vttUrl: string | null;

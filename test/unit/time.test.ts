@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime } from '~/utils/time';
+import { formatTime } from '~/common/time';
 
 describe('formatTime', () => {
   it('formats sub-hour durations as m:ss', () => {
@@ -13,7 +13,7 @@ describe('formatTime', () => {
   it('formats hour+ durations as h:mm:ss with zero-padding', () => {
     expect(formatTime(3600)).toBe('1:00:00');
     expect(formatTime(3723)).toBe('1:02:03');
-    expect(formatTime(36000)).toBe('10:00:00');
+    expect(formatTime(36_000)).toBe('10:00:00');
   });
 
   it('floors fractional seconds', () => {

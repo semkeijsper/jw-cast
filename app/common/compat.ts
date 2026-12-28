@@ -13,7 +13,7 @@
  * failures that stop the app from ever mounting.
  */
 
-import type { CastWindow } from '~/types/cast';
+import type { CastWindow } from '~/features/cast/types';
 
 export interface CompatBuffer {
   ua: string;

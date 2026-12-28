@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import type { CompatBuffer, CompatCheck } from '~/utils/compat';
+import type { CompatBuffer, CompatCheck } from '~/common/compat';
 
 const enabled = ref(false);
 const copied = ref(false);

@@ -4,13 +4,13 @@
  * Cascade layers are Chromium 99+. Samsung Tizen TV browsers are older than
  * that (Tizen 7 ≈ Cr 94), and an engine that does not know `@layer` discards
  * the whole at-rule — which is *all* of Vuetify's CSS, reset and theme
- * variables included. `build/postcss-legacy.ts` therefore flattens the layers
+ * variables included. `build/legacy-css.ts` therefore flattens the layers
  * out of the built stylesheets at build time, replacing the layer order with
  * `:not(#\#)` specificity padding (one per layer the rule has to outrank).
  *
  * Two consumers share this table:
  *
- * - `build/postcss-legacy.ts`, which feeds {@link VUETIFY_LAYER_ORDER} to
+ * - `build/legacy-css.ts`, which feeds {@link VUETIFY_LAYER_ORDER} to
  *   `@csstools/postcss-cascade-layers` so every file flattens against the same
  *   global order.
  * - `app/plugins/vuetifyLayers.client.ts`, which applies the same padding to

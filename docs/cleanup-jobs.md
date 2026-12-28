@@ -178,11 +178,11 @@ Only real devices can show: whether a 2022 Samsung TV loads and plays; Reconnect
 - `CLAUDE.md` at about 100 lines: the two apps and the live site, how to work here, what to ask Sem, commands, staging, and rules that no tool checks. Detail moves to the code or to `docs/`.
 - Check `docs/chromecast.md` against the code. Delete this file.
 
-## Choices for Sem
+## Choices Sem agreed to
 
-Each changes something visitors see or have. Jobs 1 and 2 do not wait for them.
+Each changes something visitors see or have. Sem agreed to all eight as advised, on 2026-12-28.
 
-| | Choice | Advice | Job |
+| | Choice | Decided | Job |
 |---|---|---|---|
 | A | The Feedback buttons open a dead link, `forms.gle/REPLACE_ME`. Give a form address, or remove them. | Remove until there is a form | 5 |
 | B | Native scrolling rows instead of Swiper: about 30 KB less, but no dragging with a mouse. | Yes | 5 |

@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Category, Video } from '~/types';
+import type { Category, Video } from '~/common/types';
 
 const props = defineProps<{
   categoryName: string;

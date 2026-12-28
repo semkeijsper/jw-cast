@@ -1,6 +1,6 @@
 import type Plyr from 'plyr';
 import type { Ref } from 'vue';
-import type { Language, Video } from '~/types';
+import type { Language, Video } from '~/common/types';
 import { useDisplay } from 'vuetify';
 
 // mdi script-text-outline — same icon as the transcript button

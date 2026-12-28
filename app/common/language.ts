@@ -1,4 +1,4 @@
-import type { Language, Translations } from '~/types';
+import type { Language, Translations } from '~/common/types';
 import { tutorialSteps } from '~/config/tutorialSteps';
 import { uiStrings } from '~/config/uiStrings';
 import { whatsappChannels } from '~/config/whatsappChannels';

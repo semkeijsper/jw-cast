@@ -1,4 +1,4 @@
-import type { SubtitleCue } from '~/types';
+import type { SubtitleCue } from '~/common/types';
 
 /** Index of the cue active at `time` (last cue whose start is ≤ time), or -1. */
 export function activeCueIndex(cues: SubtitleCue[], time: number): number {

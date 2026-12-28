@@ -22,13 +22,13 @@ The rework has **no production deploy yet** — staging is the only place it run
 
 - **Describe only what is true now**, in comments, docs and READMEs. Never tell what something used to be, which test or thread built it, or how it changed: that belongs in the commit message. A reason for a decision, with its date, is not history.
 - **No explaining text on a screen.** No intro under a title and no help under a field, unless people would otherwise do something wrong: then one line of at most eight words. How the app is used belongs in the guide (`TutorialDialog.vue`), and never how it works inside. Before merging, take a screenshot of each changed screen and delete every sentence nobody would miss. More under UI Strings → Text on the screen.
-- **One thread, one folder, one branch, one pull request.** Changes to the shared player and cast code (`components/player`, `components/cast`, `usePlyrPlayer`, `useCast`, the `playback` store) go one at a time, each in a pull request of its own.
+- **One thread, one folder, one branch, one pull request.** Changes to the shared player and cast code (`features/player`, `features/cast`) go one at a time, each in a pull request of its own.
 - **Never push straight to the trunk**, `feature/nuxt-4-migration`. Push your own branch often, so that no work is lost.
 - **Run the code-review and security-review skills on every pull request** and fix the findings.
-- **GitHub checks nothing on a pull request.** The only workflow builds and deploys staging, and runs no lint or tests. So check on your own machine, merged with the newest trunk: `pnpm lint`, `pnpm test`, `pnpm build` (which also type-checks), and `pnpm test:e2e` when the change touches the player. `pnpm lint` covers `app/` only.
+- **Check on your own machine**, merged with the newest trunk: `pnpm lint`, `pnpm test`, `pnpm build` (which also type-checks), and `pnpm test:e2e` when the change touches the player. GitHub checks nothing on a pull request until Sem moves `workflow-update/check.yml` to `.github/workflows/`, which repeats the first three there.
 - **Merge it yourself** into the trunk once all of that is green, with a merge commit: squashing or rebasing gives commits new ids, and git then refuses the staging push. Sem does not review code.
 - **Deploy merged work to staging without asking**, following Deployment → Staging deploy steps. Afterwards test the change there and tell Sem what went live and how to try it. A change to docs alone needs no deploy.
-- **Write the test first** for anything with branching logic. Keep logic in plain functions in `utils/` that need no Nuxt or browser.
+- **Write the test first** for anything with branching logic. Keep logic in plain functions that need no Nuxt or browser.
 - The specs for what you changed finish within 10 seconds; lint, test and build together within 2 minutes.
 - **Code explains itself.** A comment gives only a reason the code cannot show, in one sentence per fact. Delete comments that repeat the code.
 - **Say what you tested and what you did not.** Casting needs a real Chromecast and TV support a real TV, so say so when neither was used. If something you need is missing, stop and ask; never fake it.
@@ -61,8 +61,8 @@ One plain question, never a code review:
 | Video player | Plyr (dynamic import, client-only; patched via `patches/plyr.patch`) |
 | Chromecast | Google Cast Web Sender SDK (Default Media Receiver) |
 | Carousel | Swiper 14 via `swiper/vue` |
-| HTTP client | `$fetch` (Nuxt built-in, via ofetch) via typed wrappers in `utils/api.ts` |
-| Analytics | Google Analytics 4 via `nuxt-gtag` module (measurement ID in `nuxt.config.ts`; SPA page views rely on GA4 Enhanced Measurement history tracking) |
+| HTTP client | `$fetch` (Nuxt built-in, via ofetch) via typed wrappers in `common/api.ts` and `features/search/searchApi.ts` |
+| Analytics | Google Analytics 4 via `nuxt-gtag` module (measurement ID in `nuxt.config.ts`; SPA page views rely on GA4 Enhanced Measurement history tracking). Only in a build with `GOOGLE_ANALYTICS=true`, see Deployment |
 | Package manager | pnpm (node >= 22) |
 | Linting | ESLint flat config: `eslint-config-vuetify` (with `vue: true`) + `@nuxt/eslint` (stylistic rules, no Prettier) |
 | Testing | Vitest via `@nuxt/test-utils` — two projects: `unit` (plain Node) + `nuxt` (happy-dom Nuxt env) |
@@ -84,121 +84,15 @@ pnpm deploy:staging   # Force-push the current branch to the staging mirror; rea
 
 Automated tests run under **Vitest** (see the Testing section), including the browser suite — `pnpm test` stays fast and offline, `pnpm test:e2e` is the opt-in real-browser run.
 
-## Repository Structure
-
-```
-app/
-├── app.vue                          # Slim shell: app bar, <NuxtPage>, global overlays
-├── assets/styles/
-│   ├── settings.scss                # Vuetify SASS variable overrides (styles.configFile)
-│   └── main.css                     # Global reset + element styles (loaded via nuxt.config css)
-├── pages/
-│   ├── index.vue                    # Redirect / → /:browser-language
-│   └── [language]/
-│       └── [[videoId]].vue          # Main page: language selector + 4 category rows;
-│                                    #   videoId is optional — opens that video on load
-├── components/                      # Domain directories; pathPrefix: false — usage name = filename,
-│   │                                #   so component filenames must be globally unique
-│   ├── browse/                      # Category browsing surface
-│   │   ├── VideoCategory.vue        # Fetches one named category, renders grid or swiper
-│   │   ├── VideoGrid.vue            # Responsive grid (used for LatestVideos)
-│   │   ├── VideoSwiper.vue          # Horizontal Swiper carousel
-│   │   └── VideoCard.vue            # Shared video/result card (2:1 image, gradient overlay)
-│   ├── player/                      # Everything inside the video player modal
-│   │   ├── VideoDialog.vue          # Player modal orchestrator (dialog chrome + wiring)
-│   │   ├── VideoDownloadMenu.vue    # Toolbar download menu (files, .vtt, jw.org link)
-│   │   ├── TranscriptPanel.vue      # Synced transcript panel (search, click-to-seek)
-│   │   └── TranscriptButton.vue     # Toggles the transcript panel
-│   ├── cast/                        # Chromecast domain
-│   │   ├── CastBar.vue              # Global Chromecast control bar (fixed bottom)
-│   │   └── CastButton.vue           # Cast menu button (quality picker)
-│   ├── search/
-│   │   └── SearchDialog.vue         # Search UI with pagination + link-paste parsing
-│   └── common/                      # Cross-domain building blocks
-│       ├── LanguageSelect.vue       # Shared language autocomplete (v-model, items, icon)
-│       ├── PageSection.vue          # Centered max-width section wrapper
-│       ├── CompatPanel.vue          # Browser-compat diagnostics overlay behind ?compat
-│       └── GetNotifiedDialog.vue    # WhatsApp channel promo dialog
-├── composables/                     # Stateful / lifecycle-bound logic
-│   ├── useCast.ts                   # Google Cast SDK wrapper (module-level shared refs)
-│   ├── usePlyrPlayer.ts             # Local Plyr player: build/destroy, in-place subtitle swap, control injection
-│   ├── useMediaItems.ts             # videoMedia/subtitleMedia state + language watchers
-│   └── useVideoRoute.ts             # Single owner of /:language/:videoId URL sync
-├── plugins/
-│   └── vuetifyLayers.client.ts      # Flattens Vuetify's runtime theme stylesheet on old engines (see Legacy browser support)
-├── utils/                           # Pure functions, auto-imported
-│   ├── api.ts                       # Typed $fetch wrappers + API base URLs + downloadableFiles
-│   ├── language.ts                  # languageLabel
-│   ├── time.ts                      # formatTime (H:MM:SS)
-│   ├── searchLink.ts                # parseVideoLink (finder/media-items parsing) + sortKeyOf
-│   ├── transcript.ts                # activeCueIndex + highlightSegments (transcript logic)
-│   ├── compat.ts                    # Browser feature matrix + UA parsing for CompatPanel
-│   ├── cssLayers.ts                 # flattenCssLayers (runtime half of the layer flattening)
-│   └── vtt.ts                       # parseVtt
-├── config/                          # Hand-maintained data tables (NOT auto-imported — import explicitly)
-│   ├── cssLayers.ts                 # Vuetify cascade-layer order + specificity padding (see Legacy browser support)
-│   ├── uiStrings.ts                 # Locale-keyed UI string dictionary (see UI Strings below)
-│   ├── seoMeta.ts                   # Locale-keyed title/description + SITE_URL (see SEO)
-│   └── whatsappChannels.ts          # Per-language WhatsApp channel links
-├── stores/
-│   ├── language.ts                  # useLanguageStore — languages, locales, translations, t()
-│   ├── ui.ts                        # useUiStore — dialog flags, selectedVideo, openVideo()
-│   └── playback.ts                  # usePlaybackStore — what the receiver plays + the local position
-└── types/
-    ├── index.ts                     # Domain: Language, Video, Category, MediaFile, SubtitleCue, …
-    ├── search.ts                    # Search API response types
-    └── cast.ts                      # Hand-written Cast SDK surface
-public/
-├── 404.html                         # GitHub Pages SPA redirect trick
-├── sitemap.xml, robots.txt, CNAME
-└── assets/                          # Favicons, PWA manifest
-test/                                # Vitest suites (see Testing)
-├── setup.ts                         # happy-dom browser-API stubs for the nuxt project
-├── unit/                            # Pure-function specs (plain Node)
-├── nuxt/                            # Store + component specs (Nuxt env, mountSuspended)
-└── e2e/                             # Real-browser player specs (opt-in, see Testing)
-build/
-├── prerender-seo.ts                 # Build-time head patcher for prerendered shells (see SEO)
-├── legacy-css.ts                    # Emits the .nolayers.css twins (see Legacy browser support)
-└── legacy-runtime.ts                # Inline head scripts: stylesheet swap + error/feature probe
-.github/workflows/
-└── staging.yml                      # Staging Pages deploy; inert here, runs only in the mirror repo
-patches/
-└── plyr.patch                       # pnpm patch: drop "type":"module" from plyr's package.json
-```
-
 ## Code Conventions
 
-### Component Style
+### Where code goes
 
-All components use Vue 3 `<script setup lang="ts">` — no Options API, no Class Components.
-
-```vue
-<template>
-  <v-btn @click="doSomething">{{ label }}</v-btn>
-</template>
-
-<script setup lang="ts">
-import type { Video } from '~/types';
-
-const props = defineProps<{ video: Video }>();
-const languageStore = useLanguageStore();
-
-const label = computed(() => languageStore.t('btnPlay'));
-
-function doSomething() { ... }
-</script>
-```
-
-### Auto-imports
-
-Nuxt auto-imports: Vue composables (`ref`, `computed`, `watch`, `onMounted`, etc.), Nuxt composables (`useRoute`, `useRouter`, `navigateTo`, `nextTick`), composables from `composables/`, utils from `utils/`, stores from `stores/`, and all components from `components/`.
-
-- **Components:** `pathPrefix: false` is set in `nuxt.config.ts` — a component's usage name equals its filename regardless of subdirectory (`components/cast/CastButton.vue` → `<CastButton>`). Filenames must therefore be globally unique.
-- **`config/` is not auto-imported** — import data tables explicitly so consumers are greppable.
-- **Always** import types explicitly: `import type { Video } from '~/types'` (search types from `~/types/search`, Cast SDK types from `~/types/cast`).
-
-Vuetify composables (`useDisplay`, `useTheme`) are **not** auto-imported — import them from `'vuetify'`.
+- `app/features/{browse,search,player,cast}` each hold their own components, state, logic and types. `app/common` holds what several features need. Both are flat: no folders inside.
+- `player` may use `cast`. No other feature uses another, and `common` uses none; the page and `app.vue` join them. `test/unit/boundaries.test.ts` guards this, since auto-imports hide a crossing.
+- A new feature folder also goes in `imports.dirs` in `nuxt.config.ts` and in that test. Run `pnpm nuxt prepare` afterwards.
+- Components and everything a `.ts` file in these folders exports are auto-imported by name, so names must be unique in the whole app.
+- `app/config/` holds data tables and is not auto-imported: import them explicitly, so that their users can be found. Also import types explicitly.
 
 ### Naming Conventions
 
@@ -209,20 +103,6 @@ Vuetify composables (`useDisplay`, `useTheme`) are **not** auto-imported — imp
 - **Dialog state:** `dialog` computed wrapping the store boolean (get/set pattern); the transcript is a *panel*: `transcriptPanel` / `setTranscriptPanel`
 - **CSS classes:** kebab-case; Vuetify utilities (`d-flex`, `text-white`, etc.)
 
-### Vuetify 4 API Notes (migrating from Vuetify 2 idioms)
-
-| Vuetify 2 | Vuetify 3/4 |
-|---|---|
-| `dense` | `density="compact"` |
-| `outlined` | `variant="outlined"` |
-| `<v-btn text>` | `variant="text"` |
-| `v-slot:activator="{ on, attrs }"` | `v-slot:activator="{ props }"` |
-| `$vuetify.breakpoint.xsOnly` | `useDisplay().xs` |
-| `v-img gradient="..."` | CSS overlay div inside `v-img` |
-| `class="white--text"` | `class="text-white"` |
-| `v-list-item-icon` | `prepend-icon` prop on `v-list-item` |
-| `v-app-bar app` | just `v-app-bar` |
-
 ### Styling
 
 - Scoped CSS (plain, not SCSS) inside `.vue` files; global reset lives in `assets/styles/main.css`
@@ -232,64 +112,17 @@ Vuetify composables (`useDisplay`, `useTheme`) are **not** auto-imported — imp
 - Image gradient overlay: `<div class="image-overlay">` inside `<v-img>` with `background: linear-gradient(...)`
 - Video/search result cards: always use the shared `VideoCard.vue` (`src`, `title` props, `click` event) — do not duplicate card markup in consumers
 
-### Formatting
-
-Enforced by ESLint stylistic rules (`eslint.config.js`, no Prettier):
-
-- Single quotes
-- Semicolons
-- Trailing commas everywhere
-- Stroustrup brace style
-- LF line endings
-- Indent: 2 spaces
-
-`pnpm lint:fix` applies them.
-
 ### TypeScript
 
 - Strict mode via Nuxt's generated `tsconfig.json`; `typeCheck: true` runs vue-tsc in dev and build
-- Domain types in `types/index.ts`; search API types in `types/search.ts`; Cast SDK surface in `types/cast.ts`
 - No implicit `any`; use `unknown` or proper types
 
 ## State Management (Pinia)
 
-Three flat composition stores:
-
-**`stores/language.ts` — `useLanguageStore`**
-
-| Field | Purpose |
-|---|---|
-| `languages` | All available languages (seeded with Dutch + English) |
-| `siteLanguage` | Selected UI/content locale (string) |
-| `videoLanguage` | Selected audio-language locale (persisted) |
-| `subtitleLanguage` | Selected subtitle locale (persisted) |
-| `siteLanguageInfo` / `videoLanguageInfo` / `subtitleLanguageInfo` | Resolved `Language` objects (non-null) |
-| `translations` | Fetched translation strings from jw.org API |
-| `whatsappChannel` | Channel entry for the current locale |
-| `t(key)` | UI string resolution (see UI Strings) |
-
-Persistence: `pinia-plugin-persistedstate` with **`key: 'app'` pinned** (the pre-split cookie name) and `pick: ['videoLanguage', 'subtitleLanguage']`. **Do not rename the persisted fields or the cookie key** — existing visitors' saved selections depend on them. The legacy `jw_videoLanguage`/`jw_subtitleLanguage` cookies are still read once as a fallback.
-
-**`stores/ui.ts` — `useUiStore`**
-
-| Field | Purpose |
-|---|---|
-| `searchDialog` / `videoDialog` / `getNotifiedDialog` | Dialog open flags |
-| `transcriptPanel` | Transcript panel open flag |
-| `transcriptExpanded` | Mobile transcript full-screen expand flag (cleared when the panel closes) |
-| `selectedVideo` | Currently focused `Video` object |
-| `openVideo(video)` | The single entry point for opening a video (sets `selectedVideo` + `videoDialog`) — use it for every open path |
-
-**`stores/playback.ts` — `usePlaybackStore`**
-
-Two plain refs, written directly (no mutations), nothing persisted:
-
-| Field | Purpose |
-|---|---|
-| `cast` | `CastPlayback \| null` — what the receiver is playing: `videoKey`, `loading`, `position`, `duration`, `paused`. Written only by `useCast`; `null` when nothing is cast. `loading` covers the gap between the load request and the receiver reporting the media |
-| `position` | Where the selected video is in the local player. Written by the player on `timeupdate`, reset to 0 when another video is selected, and set to the receiver's position when a cast of that video ends. It outlives the player, so it is also where the next player starts — that one value is the whole resume mechanism (reopen, audio-language switch, cast → local handoff) |
-
-`cast` carries a `videoKey` (`languageAgnosticNaturalKey`) rather than a `Video`, because it is rebuilt from what the receiver reports and a receiver can only hand back a key (see Chromecast). `VideoDialog` compares it with `selectedVideo` to decide whether the cast is of the video it shows.
+- **The saved languages** are in the cookie `app` (`key: 'app'` in `common/language.ts`), as `videoLanguage` and `subtitleLanguage`. **Do not rename the cookie or its fields**: the choices of existing visitors depend on them. The older `jw_videoLanguage` and `jw_subtitleLanguage` cookies are still read as a fallback.
+- **`openVideo(video)`** in `common/ui.ts` is the only way to open a video, for every path.
+- **`playback.cast`** (`features/cast/playback.ts`) is what the receiver plays. Only `useCast` writes it, and it is `null` when nothing is cast. It carries a `videoKey` (`languageAgnosticNaturalKey`) instead of a `Video`, because a receiver can only hand back a key (see Chromecast).
+- **`playback.position`** is where the selected video is in the local player. It outlives the player, so the next player starts there: that one value is the whole resume mechanism, for reopening, an audio-language switch and the return from a cast.
 
 ## UI Strings
 
@@ -320,7 +153,7 @@ Note: the Guide button resolves specially in `app.vue` (`uiStrings[locale]?.guid
 - `pages/index.vue` — redirects to `/:browserLanguage` or `/nl`
 - `pages/[language]/[[videoId]].vue` — main page; `videoId` is optional
 
-When a video is opened (by clicking a card or from URL), the route becomes `/:language/:languageAgnosticNaturalKey`; closing the dialog pops back to `/:language`. This URL sync has a **single owner**: `composables/useVideoRoute.ts`, called from the page. Do not push/pop video routes anywhere else.
+When a video is opened (by clicking a card or from URL), the route becomes `/:language/:languageAgnosticNaturalKey`; closing the dialog pops back to `/:language`. This URL sync has a **single owner**: `common/useVideoRoute.ts`, called from the page. Do not push/pop video routes anywhere else.
 
 The page validates unknown locales after fetching the full language list (redirect to `/en`) and shows a retry alert if the initial language/translation fetches fail.
 
@@ -337,17 +170,11 @@ The app stays `ssr: false`, but `nitro.prerender.routes` emits a static HTML she
 
 ## API Integration
 
-All HTTP calls go through the typed `$fetch` wrappers in **`utils/api.ts`** (`fetchLanguages`, `fetchTranslations`, `fetchCategory`, `fetchMediaItem`, `fetchSearch`, `fetchToken`), which also owns the API base URL constants. Components/composables call these helpers with `async/await`; don't inline raw endpoint URLs in components.
-
-Endpoints:
-
-- mediator — `/categories/:code/:name`, `/media-items/:code/:lank`, `/languages/:code/all`, `/translations/:code`
-- search — `/:code/videos?q=&sort=&offset=&limit=`
-- token — returns a JWT for search requests
+All HTTP calls go through the typed `$fetch` wrappers in `common/api.ts` and, for search and its token, `features/search/searchApi.ts`. No other file holds an API address.
 
 ## Video Player
 
-`player/VideoDialog.vue` is a thin orchestrator; the moving parts live in composables:
+`features/player/VideoDialog.vue` is a thin orchestrator; the moving parts live in composables next to it:
 
 - `usePlyrPlayer(host, source)` — one rule: while there is a host element and a `source.media`, a Plyr instance plays it from `playback.position`; when either changes the instance is destroyed and, if both are still there, built again. `VideoDialog` passes `media` as `null` whenever nothing should play locally (dialog closed, media loading, video being cast), so the dialog has no player watchers of its own. The `<video>` is created by the composable inside a Vue-owned host `<div>`, because Plyr rewraps and replaces the element it is given. The one change that does **not** rebuild is a subtitle-language switch, which swaps the `<track>` on the live media (the e2e suite guards this). Also owns the injected transcript control, the fullscreen Escape capture and rotate-to-fullscreen. On `smAndDown` the controls array omits the `volume` slider (keeping mute) so the seek bar has room.
 - `useMediaItems()` — fetches the audio-language and subtitle-language media items, refetches on video/language changes, exposes `captionUrl`/`subtitleUrl`.
@@ -356,7 +183,7 @@ Mobile ergonomics: the dialog auto-enters fullscreen when the device rotates to 
 
 ## Chromecast
 
-`composables/useCast.ts` wraps the Google Cast Web Sender SDK (types in `types/cast.ts`) on the **Default Media Receiver** (`CC1AD845`, no app registration). State and functions are module-level singletons; `useCast()` just hands them out.
+`features/cast/useCast.ts` wraps the Google Cast Web Sender SDK (types in `features/cast/types.ts`) on the **Default Media Receiver** (`CC1AD845`, no app registration). State and functions are module-level singletons; `useCast()` just hands them out.
 
 **The receiver is the source of truth.** `sync()` runs on every SDK event (`RemotePlayerController` `ANY_CHANGE`, `SESSION_STATE_CHANGED`) and recomputes the store's `cast` from `getCurrentSession()?.getMediaSession()`: a media session becomes a `CastPlayback`, none means `null`. The video's identity rides along in `MediaInfo.customData.videoKey`, and title, captions, position, duration and paused are read back off the media session. The only state `useCast` owns is `loading` — the gap between calling `loadMedia` and the receiver reporting it, during which `cast.loading` is true and `sync()` leaves it alone. Do not add state that mirrors the SDK (pending videos, persisted session breadcrumbs): each one is a place for the app and the receiver to disagree. `isConnected` is recomputed in `sync()` like everything else; while it is true without media (a finished video, a rejoined receiver that is idle) `CastBar` shows the device with a stop button.
 
@@ -372,15 +199,15 @@ Things verified against the SDK source (`cast_sender.js`, `cast_framework.js`, `
 
 **Rejoining on a later visit.** The id of the last session is kept in `localStorage` (`castSessionId`), written when a session starts or resumes. This is not a mirror of SDK state: it is only read when there is *no* session, and a stale id is harmless because joining a session that is gone does nothing. `rejoin()` calls `chrome.cast.requestSessionById` (on `chrome.cast`; `CastContext` has no such method), which joins without a picker while the browser still holds the session and does nothing otherwise. It runs on load, once more after 3 s, and whenever the page becomes visible again (a sleeping phone loses its session while the receiver plays on), but never while the device picker is open; `requestStatus()` then adopts whatever is playing. **There is no picker fallback and no reconnect button, on purpose:** `requestSession()` on a device that already runs the receiver restarts it and stops the video (Chrome on Android ends the session it holds and launches with `relaunchIfRunning`, see `docs/chromecast.md`). Once the browser has dropped the session, a running cast cannot be rejoined from the web.
 
-Failures set `castError` (rendered by `cast/CastErrorSnackbar.vue`) and log to the console. `cast/CastButton.vue` is disabled when the SDK is unavailable (non-Chromium browsers) and spins while `isAwaitingDevice`.
+Failures set `castError` (rendered by `CastErrorSnackbar.vue`) and log to the console. `CastButton.vue` is disabled when the SDK is unavailable (non-Chromium browsers) and spins while `isAwaitingDevice`.
 
-**Debugging on a deployed build:** none of this can be exercised without real hardware. Add `?castdebug` to the URL (or set `localStorage.castDebug`) and the key steps log under `[cast]`; the same lines are mirrored into `castLogLines` and rendered by `cast/CastDebugPanel.vue`, a fixed overlay with a copy button, since phones have no console. The buffer lives in sessionStorage so one copy covers both sides of a reload. The panel is diagnostics, not product UI: its labels are deliberately untranslated.
+**Debugging on a deployed build:** none of this can be exercised without real hardware. Add `?castdebug` to the URL (or set `localStorage.castDebug`) and the key steps log under `[cast]`; the same lines are mirrored into `castLogLines` and rendered by `CastDebugPanel.vue`, a fixed overlay with a copy button, since phones have no console. The buffer lives in sessionStorage so one copy covers both sides of a reload. The panel is diagnostics, not product UI: its labels are deliberately untranslated.
 
 `test/nuxt/composables/useCast.test.ts` covers readiness, the session race, fallback and joining against a fake SDK. Real-device behaviour still needs manual verification.
 
 ## Search
 
-`search/SearchDialog.vue`:
+`features/search/SearchDialog.vue`:
 
 - **Infinite scroll** (not pagination). Page size `LIMIT = 12`; results accumulate in a `results` array, `fetchResponse(query, { append })` pushes the next page. A `v-intersect` sentinel at the bottom of the scroll region fetches the next `offset` when it enters view; `hasMore` = `results.length < insight.total.value`.
 - **Layout is a fixed header + inner-scroll body.** `v-card` is a flex column; the `v-toolbar` (search field) and a sort bar stay pinned while a `v-card-text.results-scroll` scrolls. The scroll region is height-capped on desktop (`@media (min-width: 960px) { max-height: min(70vh, 600px) }`) so one page always overflows — otherwise on tall viewports the sentinel is visible at load and auto-fetches a 2nd page. Mobile dialog is fullscreen and fills.
@@ -399,7 +226,7 @@ Vitest, wired through `@nuxt/test-utils`. `vitest.config.ts` defines three proje
 - **`nuxt`** (`test/nuxt/`) — happy-dom-backed Nuxt environment so source auto-imports and the `~` alias resolve. Pinia store specs (`ui`, `language`) and component specs via `mountSuspended` (`VideoCard`, `TranscriptPanel`, `SearchDialog`). `test/setup.ts` stubs the browser APIs Vuetify touches on mount (`ResizeObserver`/`IntersectionObserver`/`matchMedia`/`scrollTo`/`scrollIntoView`).
 - **`e2e`** (`test/e2e/`) — see below.
 
-`unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into `utils/` so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchLink.ts` and `transcript.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom, so filter/search interactions are covered by unit tests, not by mounting.
+`unit` and `nuxt` are what `pnpm test` runs: no network, no external SDKs, no real Chromecast. Pull embedded pure logic out into a `.ts` file of its own so it can be unit-tested cheaply rather than mounting components to reach it (that's why `searchLink.ts` and `transcript.ts` exist). Vuetify text inputs don't drive their `v-model` under happy-dom, so filter/search interactions are covered by unit tests, not by mounting.
 
 ### Browser suite (`pnpm test:e2e`)
 
@@ -427,7 +254,7 @@ Flattening layers into `:not(#\#)` specificity padding roughly triples the raw C
 |---|---|---|
 | Build | `build/legacy-css.ts`, from nitro's `compiled` hook | Writes `<name>.nolayers.css` beside every `_nuxt/**/*.css` using `@csstools/postcss-cascade-layers` |
 | Runtime | `legacyCssSwapScript` in `build/legacy-runtime.ts`, first inline head script | On engines without `CSSLayerBlockRule`, rewrites stylesheet hrefs to the twin |
-| Runtime | `app/plugins/vuetifyLayers.client.ts` → `flattenCssLayers` (`app/utils/cssLayers.ts`) | Flattens `<style id="vuetify-theme-stylesheet">`, which has no twin to swap to |
+| Runtime | `app/plugins/vuetifyLayers.client.ts` → `flattenCssLayers` (`app/common/cssLayers.ts`) | Flattens `<style id="vuetify-theme-stylesheet">`, which has no twin to swap to |
 
 `app/config/cssLayers.ts` is the source of truth for both halves: `VUETIFY_LAYER_ORDER` (copied verbatim from `vuetify/lib/styles/generic/_layers.scss`) and `VUETIFY_LAYERS`, the flattened order whose index *is* the padding count.
 
@@ -460,6 +287,8 @@ Flattening layers into `:not(#\#)` specificity padding roughly triples the raw C
 `semkeijsper/jw-cast-staging` is a **pure mirror** — its `master` is an exact copy of whatever branch is under test, with **no commits of its own**. Pushing to it triggers `.github/workflows/staging.yml`, which installs, builds, and deploys the result as a **Pages artifact** (so Jekyll never runs, unlike the legacy branch-based production deploy).
 
 `public/404.html` handles GitHub Pages' lack of server-side routing by encoding the path into a query param, which an inline head script in `nuxt.config.ts` restores before the router boots. `pathSegmentsToKeep` in 404.html is the number of leading path segments belonging to the deployment root (0 at a custom domain, 1 under a project page like staging); the restore script prepends `baseURL` back onto the decoded path.
+
+**A build for the live site needs `GOOGLE_ANALYTICS=true`.** It shares its Google Analytics id with the live Vue 2 app, so every other build leaves the script out: staging, dev, tests and a plain `pnpm build`. Block `googletagmanager.com` and `google-analytics.com` in any browser script that opens the live site.
 
 ### Staging deploy steps
 
@@ -502,7 +331,7 @@ So: **keep staging-specific behavior in the workflow, never in a commit.** The m
 - **Do not use the Options API or Class Components** — `<script setup>` is the standard
 - **Do not add Vuex** — the project uses Pinia
 - **Do not add another test framework** — Vitest (via `@nuxt/test-utils`) is the standard; add specs to `test/unit`, `test/nuxt` or `test/e2e`. In particular don't add `@playwright/test`: the browser suite runs Playwright *through* Vitest
-- **Do not inline API URLs in components** — add or reuse a wrapper in `utils/api.ts`
+- **Do not inline API URLs in components** — add or reuse a wrapper (see API Integration)
 - **Do not hardcode user-facing strings** — use `languageStore.t(key)` + `config/uiStrings.ts`
 - **Do not rename the persisted store fields or the `'app'` persist key** (see State Management)
 - **Do not downgrade to Vue 2 / Vuetify 2** — this is a Vue 3 / Vuetify 4 project

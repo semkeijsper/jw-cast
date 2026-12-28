@@ -1,6 +1,6 @@
 # Chromecast: what the SDK really does
 
-`CLAUDE.md` → Chromecast describes the design; this file holds the evidence behind it and what is unproven. Read it before changing `app/composables/useCast.ts`.
+`CLAUDE.md` → Chromecast describes the design; this file holds the evidence behind it and what is unproven. Read it before changing `app/features/cast/useCast.ts`.
 
 **Casting is not confirmed on real Chromecast hardware.** Nothing here can be exercised headless.
 

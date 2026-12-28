@@ -1,6 +1,6 @@
-import type { SubtitleCue } from '~/types';
+import type { SubtitleCue } from '~/common/types';
 import { describe, expect, it } from 'vitest';
-import { activeCueIndex, highlightSegments } from '~/utils/transcript';
+import { activeCueIndex, highlightSegments } from '~/features/player/transcript';
 
 const cues: SubtitleCue[] = [
   { start: 0, end: 2, text: 'a' },

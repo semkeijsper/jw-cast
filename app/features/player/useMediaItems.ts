@@ -1,4 +1,4 @@
-import type { Video } from '~/types';
+import type { Video } from '~/common/types';
 
 /**
  * Holds the media items backing the video dialog: the audio-language media

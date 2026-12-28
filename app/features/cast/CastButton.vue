@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import type { MediaFile, Video } from '~/types';
+import type { MediaFile, Video } from '~/common/types';
 
 const props = defineProps<{
   videoMedia: Video | null;

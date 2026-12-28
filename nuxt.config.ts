@@ -71,13 +71,23 @@ export default defineNuxtConfig({
     },
   },
 
+  // The live site shares this id, so a visit to any other build would count there
   gtag: {
+    enabled: process.env.GOOGLE_ANALYTICS === 'true',
     id: 'G-EBSJ0TYTPY',
   },
 
   devtools: { enabled: true },
 
-  components: [{ path: '~/components', pathPrefix: false }],
+  components: [
+    { path: '~/common', pathPrefix: false, extensions: ['vue'] },
+    { path: '~/features', pathPrefix: false, extensions: ['vue'] },
+  ],
+
+  // One entry per folder: a pattern such as 'features/*' registers nothing
+  imports: {
+    dirs: ['common', 'features/browse', 'features/search', 'features/player', 'features/cast'],
+  },
 
   app: {
     baseURL,
@@ -250,8 +260,8 @@ export default defineNuxtConfig({
         const emitted = await emitLegacyStylesheets(
           join(nitro.options.output.publicDir, BUILD_ASSETS_DIR),
         );
-        for (const { warnings } of emitted) {
-          warnings.forEach(warning => nitro.logger.warn(`[legacy-css] ${warning}`));
+        for (const warning of emitted.flatMap(({ warnings }) => warnings)) {
+          nitro.logger.warn(`[legacy-css] ${warning}`);
         }
         nitro.logger.success(`Emitted ${emitted.length} legacy stylesheets`);
       });

@@ -1,6 +1,6 @@
-import type { MediaFile, Video } from '~/types';
+import type { MediaFile, Video } from '~/common/types';
 import { describe, expect, it } from 'vitest';
-import { bestFile, downloadableFiles } from '~/utils/api';
+import { bestFile, downloadableFiles } from '~/common/api';
 
 function video(labels: string[]): Video {
   return { files: labels.map(label => ({ label } as MediaFile)) } as Video;

@@ -1,6 +1,6 @@
-import type { Language } from '~/types';
+import type { Language } from '~/common/types';
 import { describe, expect, it } from 'vitest';
-import { resolveAvailableLanguage } from '~/utils/mediaLanguage';
+import { resolveAvailableLanguage } from '~/features/player/mediaLanguage';
 
 const nl: Language = { code: 'O', locale: 'nl', vernacular: 'Nederlands', name: 'Dutch' };
 const en: Language = { code: 'E', locale: 'en', vernacular: 'English', name: 'English' };

@@ -3,14 +3,14 @@ import { createRequire } from 'node:module';
 import cascadeLayers from '@csstools/postcss-cascade-layers';
 import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
+import { flattenCssLayers } from '~/common/cssLayers';
 import {
+  layerPadding,
   PADDING_TOKEN,
   UNLAYERED_PADDING,
   VUETIFY_LAYER_ORDER,
   VUETIFY_LAYERS,
-  layerPadding,
 } from '~/config/cssLayers';
-import { flattenCssLayers } from '~/utils/cssLayers';
 
 const require = createRequire(import.meta.url);
 
@@ -23,7 +23,7 @@ describe('VUETIFY_LAYER_ORDER', () => {
     // Vuetify writes one `@layer name;` per line where we use comma lists, so
     // both sides collapse to a flat name sequence — the assertion is that the
     // same names are declared in the same order.
-    const names = (css: string) => [...css.matchAll(/@layer\s+([^;{]+)[;{]/g)]
+    const names = (css: string) => [...css.matchAll(/@layer\s([^;{]+)[;{]/g)]
       .flatMap(match => match[1]!.split(',').map(name => name.trim()));
 
     const scss = readFileSync(require.resolve('vuetify/lib/styles/generic/_layers.scss'), 'utf8');
@@ -35,7 +35,7 @@ describe('VUETIFY_LAYERS', () => {
   // The runtime flattener has to land on exactly the specificity the build-time
   // flattener produced, or the theme stylesheet ranks against a different scale
   // than the CSS it has to override.
-  it('gives each layer the padding @csstools/postcss-cascade-layers assigns it', async () => {
+  it('gives each layer the padding @csstools/postcss-cascade-layers assigns it', async() => {
     const probes = VUETIFY_LAYERS.map((layer, index) => {
       const [parent, child] = layer.split('.');
       const rule = `.probe-${index} { color: red; }`;
@@ -45,7 +45,7 @@ describe('VUETIFY_LAYERS', () => {
       .process(`${VUETIFY_LAYER_ORDER}\n${probes.join('\n')}\n.probe-unlayered { color: red; }`, { from: undefined });
 
     for (const [index, layer] of VUETIFY_LAYERS.entries()) {
-      const selector = new RegExp(`\\.probe-${index}[^{]*`).exec(result.css)?.[0] ?? '';
+      const selector = new RegExp(String.raw`\.probe-${index}[^{]*`).exec(result.css)?.[0] ?? '';
       expect(paddingCount(selector), `${layer} (index ${index})`).toBe(index);
     }
 
