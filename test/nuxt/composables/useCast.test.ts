@@ -1,346 +1,363 @@
-import type { CastSession, CastWindow, MediaSession } from '~/features/cast/types';
+/// <reference types="chromecast-caf-sender" />
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackStore } from '~/features/cast/playback';
 import { useCast } from '~/features/cast/useCast';
 import { makeVideo } from '../../fixtures';
 
 /**
- * Fake Cast SDK. `useCast` keeps its wiring at module level, so the context is
- * configured once (in the readiness spec) and every later spec drives the same
- * instance through `sdk`.
+ * The order in which things happen here is that of Google's scripts, see
+ * docs/chromecast.md. test/e2e/cast.test.ts runs those scripts themselves.
  */
-
 const A = makeVideo('vid-A');
 const B = makeVideo('vid-B');
+const { isAvailable, isAwaitingDevice, isConnected, castDeviceName, castFailed, isMuted, volumeLevel, ...tv } = useCast();
+const castA = () => tv.castMedia('a.mp4', A, 'a.vtt');
+const castB = () => tv.castMedia('b.mp4', B, null);
+const playback = () => usePlaybackStore();
 
-function mediaOf(videoKey: string, patch: Partial<MediaSession> = {}): MediaSession {
-  return {
-    editTracksInfo: (_request, onSuccess) => onSuccess(),
-    getEstimatedTime: () => 30,
-    activeTrackIds: [1],
-    playerState: 'PLAYING',
-    media: { metadata: { title: videoKey }, tracks: [{} as never], duration: 100, customData: { videoKey } },
-    ...patch,
-  };
-}
+interface Media { activeTrackIds?: number[]; media: { duration: number; tracks: object[] | null } }
+type Session = cast.framework.CastSession;
 
 const sdk = {
-  session: null as CastSession | null,
-  media: null as MediaSession | null,
-  onSessionState: (_event: { sessionState: string }) => {},
+  session: null as Session | null,
+  media: null as Media | null,
+  player: {} as cast.framework.RemotePlayer,
+  onSessionState: (_event: { sessionState: string; session: Session }) => {},
   onPlayerChange: () => {},
-  requestSession: vi.fn(async(): Promise<string | null> => null),
-  loadMedia: vi.fn(async(_request: unknown) => {}),
-  sendMessage: vi.fn(async(_namespace: string, _message: unknown) => {}),
   setOptions: vi.fn(),
+  requestSession: vi.fn<() => Promise<void>>(),
   requestSessionById: vi.fn(),
-  endCurrentSession: vi.fn(),
+  loadMedia: vi.fn<(request: { currentTime: number; media: { contentId: string; customData: unknown } }) => Promise<void>>(),
+  sendMessage: vi.fn(),
   seek: vi.fn(),
-  start(state = 'SESSION_STARTED') {
+
+  start(sessionState = 'SESSION_STARTED') {
     sdk.session = {
       getSessionId: () => 'session-1',
-      loadMedia: request => sdk.loadMedia(request),
+      getCastDevice: () => ({ friendlyName: 'Tom &amp; Ann' }),
       getMediaSession: () => sdk.media,
-      sendMessage: (namespace, message) => sdk.sendMessage(namespace, message),
-    };
-    sdk.onSessionState({ sessionState: state });
+      loadMedia: sdk.loadMedia,
+      sendMessage: sdk.sendMessage,
+    } as unknown as Session;
+    sdk.onSessionState({ sessionState, session: sdk.session });
   },
   end() {
+    const session = sdk.session!;
+    sdk.onSessionState({ sessionState: 'SESSION_ENDED', session });
     sdk.session = null;
-    sdk.media = null;
-    sdk.onSessionState({ sessionState: 'SESSION_ENDED' });
+    sdk.plays(null);
+  },
+  plays(videoKey: string | null, state: Partial<cast.framework.RemotePlayer> = {}) {
+    sdk.media = videoKey
+      ? {
+        activeTrackIds: [1],
+        media: { duration: 100, tracks: [{}], metadata: { title: videoKey }, customData: { videoKey } },
+        editTracksInfo: ({ activeTrackIds }: Media, onSuccess: () => void) => {
+          // The answer of the TV leaves an empty list out
+          sdk.media!.activeTrackIds = activeTrackIds!.length > 0 ? activeTrackIds : sdk.media!.activeTrackIds;
+          onSuccess();
+        },
+      } as Media
+      : null;
+    Object.assign(sdk.player, { currentTime: 0, duration: sdk.media?.media.duration ?? 0, isPaused: false }, state);
+    sdk.onPlayerChange();
   },
 };
 
-function installSdk() {
-  const w = window as unknown as CastWindow;
-  const plain = class {} as never;
-  w.cast = {
-    framework: {
-      CastContext: {
-        getInstance: () => ({
-          setOptions: sdk.setOptions,
-          requestSession: () => sdk.requestSession(),
-          getCurrentSession: () => sdk.session,
-          endCurrentSession: () => sdk.endCurrentSession(),
-          getCastState: () => 'NOT_CONNECTED',
-          addEventListener: (_type, handler) => {
-            sdk.onSessionState = handler;
-          },
-        }),
-      },
-      RemotePlayer: class {
-        isMuted = false;
-        volumeLevel = 1;
-        currentTime = 0;
-        duration = 0;
-        canSeek = true;
-        canPause = true;
-        displayName = 'Living room';
-      } as never,
-      RemotePlayerController: class {
-        addEventListener(_type: string, handler: () => void) {
-          sdk.onPlayerChange = handler;
-        }
-
-        seek() {
-          sdk.seek();
-        }
-      } as never,
-      RemotePlayerEventType: { ANY_CHANGE: 'anyChanged' },
-      CastContextEventType: { SESSION_STATE_CHANGED: 'sessionstatechanged' },
-      SessionState: {
-        SESSION_STARTED: 'SESSION_STARTED',
-        SESSION_START_FAILED: 'SESSION_START_FAILED',
-        SESSION_ENDED: 'SESSION_ENDED',
-        SESSION_RESUMED: 'SESSION_RESUMED',
-      },
-    },
-  };
-  w.chrome = {
-    cast: {
-      media: {
-        MediaInfo: class {
-          constructor(public contentId: string) {}
-        } as never,
-        LoadRequest: class {
-          constructor(public media: unknown) {}
-        } as never,
-        Track: plain,
-        TrackType: { TEXT: 'TEXT' },
-        TextTrackType: { SUBTITLES: 'SUBTITLES' },
-        TextTrackStyle: plain,
-        TextTrackFontGenericFamily: { SANS_SERIF: 'SANS_SERIF' },
-        TextTrackEdgeType: { OUTLINE: 'OUTLINE' },
-        EditTracksInfoRequest: plain,
-        GenericMediaMetadata: plain,
-      },
-      AutoJoinPolicy: { ORIGIN_SCOPED: 'origin_scoped' },
-      requestSessionById: (id: string) => sdk.requestSessionById(id),
-    },
+const enumOf = (...names: string[]) => Object.fromEntries(names.map(name => [name, name]));
+function recordOf(...fields: string[]) {
+  return class {
+    constructor(...values: unknown[]) {
+      for (const [i, field] of fields.entries()) {
+        Object.assign(this, { [field]: values[i] });
+      }
+    }
   };
 }
 
+function installSdk() {
+  const context = {
+    setOptions: sdk.setOptions,
+    requestSession: () => sdk.requestSession(),
+    getCurrentSession: () => sdk.session,
+    endCurrentSession: () => sdk.end(),
+    getCastState: () => 'NOT_CONNECTED',
+    addEventListener: (_type: string, listener: typeof sdk.onSessionState) => {
+      sdk.onSessionState = listener;
+    },
+  };
+  class RemotePlayerController {
+    constructor(private player: cast.framework.RemotePlayer) {
+      sdk.player = player;
+    }
+
+    addEventListener(_type: string, listener: () => void) {
+      sdk.onPlayerChange = listener;
+    }
+
+    muteOrUnmute() {
+      this.player.isMuted = !this.player.isMuted;
+      sdk.onPlayerChange();
+    }
+
+    setVolumeLevel() {}
+    seek() {
+      sdk.seek(this.player.currentTime);
+    }
+  }
+  Object.assign(window, {
+    cast: {
+      framework: {
+        CastContext: { getInstance: () => context },
+        RemotePlayer: class {
+          isMuted = false;
+          volumeLevel = 1;
+        },
+        RemotePlayerController,
+        RemotePlayerEventType: enumOf('ANY_CHANGE'),
+        CastContextEventType: enumOf('SESSION_STATE_CHANGED'),
+        SessionState: enumOf('SESSION_STARTED', 'SESSION_RESUMED', 'SESSION_ENDED'),
+      },
+    },
+    chrome: {
+      cast: {
+        AutoJoinPolicy: enumOf('ORIGIN_SCOPED'),
+        requestSessionById: sdk.requestSessionById,
+        unescape: (name: string) => name.replace('&amp;', '&'),
+        media: {
+          timeout: {},
+          DEFAULT_MEDIA_RECEIVER_APP_ID: 'CC1AD845',
+          MediaInfo: recordOf('contentId', 'contentType'),
+          LoadRequest: recordOf('media'),
+          EditTracksInfoRequest: recordOf('activeTrackIds'),
+          Track: recordOf('trackId', 'type'),
+          TextTrackStyle: recordOf(),
+          GenericMediaMetadata: recordOf(),
+          TrackType: enumOf('TEXT'),
+          TextTrackType: enumOf('SUBTITLES'),
+          TextTrackFontGenericFamily: enumOf('SANS_SERIF'),
+          TextTrackEdgeType: enumOf('OUTLINE'),
+        },
+      },
+    },
+  });
+}
+
+beforeAll(() => {
+  localStorage.setItem('castSessionId', 'earlier');
+  let ready = () => {};
+  vi.spyOn(document.head, 'append').mockImplementationOnce(() => {
+    ready = () => window.__onGCastApiAvailable(true);
+  });
+  tv.initCast();
+  ready();
+  expect(isAvailable.value).toBe(false);
+  installSdk();
+  ready();
+});
+
 beforeEach(() => {
   setActivePinia(createPinia());
-  sdk.session = null;
-  sdk.media = null;
-  sdk.requestSession.mockReset().mockImplementation(async() => {
-    sdk.start();
-    return null;
-  });
-  sdk.loadMedia.mockReset().mockImplementation(async() => {
-    sdk.media = mediaOf('vid-A');
+  sdk.requestSession.mockReset().mockImplementation(async() => sdk.start());
+  sdk.loadMedia.mockReset().mockImplementation(async({ currentTime, media }) => {
+    sdk.plays(media.contentId === 'a.mp4' ? 'vid-A' : 'vid-B', { currentTime });
   });
   sdk.sendMessage.mockReset().mockResolvedValue(undefined);
-  sdk.requestSessionById.mockReset();
-  sdk.endCurrentSession.mockReset().mockImplementation(() => sdk.end());
+  sdk.seek.mockReset();
+  return () => {
+    sdk.requestSessionById.mockReset();
+    if (sdk.session) {
+      sdk.end();
+    }
+  };
 });
 
-describe('useCast — readiness', () => {
-  it('loads the SDK once its callback is in place, then configures once', () => {
-    const { isAvailable, initCast } = useCast();
-    localStorage.setItem('castSessionId', 'earlier');
-    let report: CastWindow['__onGCastApiAvailable'];
-    vi.spyOn(document.head, 'append').mockImplementationOnce(() => {
-      report = (window as unknown as CastWindow).__onGCastApiAvailable;
+it('is available once the SDK is in, and rejoins the last cast without a picker', () => {
+  expect(isAvailable.value).toBe(true);
+  expect(sdk.setOptions).toHaveBeenCalledWith({ receiverApplicationId: 'CC1AD845', autoJoinPolicy: 'ORIGIN_SCOPED' });
+  expect(sdk.requestSessionById).toHaveBeenCalledWith('earlier');
+});
+
+describe('casting', () => {
+  it('goes on where the local player was, and shows what the TV reports', async() => {
+    playback().position = 42;
+    await castA();
+
+    expect(sdk.loadMedia.mock.calls[0]![0]).toMatchObject({
+      currentTime: 42,
+      activeTrackIds: [1],
+      media: { contentId: 'a.mp4', customData: { videoKey: 'vid-A' }, tracks: [{ trackContentId: 'a.vtt' }] },
     });
-    initCast();
-    expect(report).toBeDefined();
-
-    report!(false);
-    expect(isAvailable.value).toBe(false);
-
-    installSdk();
-    report!(true);
-    report!(true);
-    expect(isAvailable.value).toBe(true);
-    expect(sdk.setOptions).toHaveBeenCalledTimes(1);
-
-    // The cast remembered from an earlier visit is rejoined without a picker
-    expect(sdk.requestSessionById).toHaveBeenCalledWith('earlier');
-  });
-});
-
-describe('useCast — casting', () => {
-  it('starts a session, loads the media and mirrors the receiver into the store', async() => {
-    const playback = usePlaybackStore();
-    playback.position = 42;
-
-    expect(await useCast().castMedia('https://example.org/a.mp4', A, 'https://example.org/a.vtt')).toBe(true);
-
-    const request = sdk.loadMedia.mock.calls[0]![0] as { currentTime: number; media: { customData: unknown } };
-    expect(request.currentTime).toBe(42);
-    expect(request.media.customData).toEqual({ videoKey: 'vid-A' });
-    expect(playback.cast).toEqual({ videoKey: 'vid-A', loading: false, position: 30, duration: 100, paused: false });
-    expect(useCast().captionsEnabled.value).toBe(true);
-    // The receiver reported 0:30 for a load that asked for 0:42
-    expect(sdk.seek).toHaveBeenCalledTimes(1);
+    expect(playback().cast).toEqual({ videoKey: 'vid-A', title: 'vid-A', loading: false, position: 42, duration: 100, paused: false, captions: true });
+    expect(castDeviceName.value).toBe('Tom & Ann');
+    expect(sdk.seek).not.toHaveBeenCalled();
   });
 
-  it('leaves local playback alone while the device picker is open', async() => {
-    const playback = usePlaybackStore();
-    let pick = () => {};
-    sdk.requestSession.mockImplementation(() => new Promise(resolve => {
-      pick = () => {
-        sdk.start();
-        resolve(null);
-      };
+  it('jumps when the TV ignored where to start', async() => {
+    playback().position = 42;
+    sdk.loadMedia.mockImplementation(async() => sdk.plays('vid-A'));
+    await castA();
+
+    expect(sdk.seek).toHaveBeenCalledWith(42);
+    expect(playback().cast!.position).toBe(42);
+  });
+
+  it('goes on where the TV is with another quality of the same video', async() => {
+    await castA();
+    sdk.plays('vid-A', { currentTime: 60 });
+    await castA();
+    expect(sdk.loadMedia.mock.lastCall![0].currentTime).toBe(60);
+
+    await castB();
+    expect(sdk.loadMedia.mock.lastCall![0].currentTime).toBe(0);
+  });
+
+  it('changes nothing while the device picker is open, or when it is closed', async() => {
+    let dismiss = (_error: string) => {};
+    sdk.requestSession.mockImplementation(() => new Promise((_, reject) => {
+      dismiss = reject;
     }));
+    const done = castA();
+    expect(isAwaitingDevice.value).toBe(true);
+    expect(playback().cast).toBeNull();
 
-    const done = useCast().castMedia('https://example.org/a.mp4', A);
-    expect(useCast().isAwaitingDevice.value).toBe(true);
-    expect(playback.cast).toBeNull();
-
-    pick();
+    dismiss('cancel');
     await done;
-    expect(useCast().isAwaitingDevice.value).toBe(false);
-    expect(playback.cast).toMatchObject({ videoKey: 'vid-A', loading: false });
+    expect(isAwaitingDevice.value).toBe(false);
+    expect(playback().cast).toBeNull();
+    expect(castFailed.value).toBe(false);
   });
 
-  it('treats a dismissed picker as a non-event', async() => {
-    const playback = usePlaybackStore();
-    sdk.requestSession.mockRejectedValue('cancel');
-
-    expect(await useCast().castMedia('https://example.org/a.mp4', A)).toBe(false);
-    expect(useCast().castError.value).toBeNull();
-    expect(playback.cast).toBeNull();
-  });
-
-  it('surfaces a failed session start', async() => {
-    // The SDK raises the failed state before it rejects
+  it('says so when no session starts', async() => {
     sdk.requestSession.mockImplementation(async() => {
-      sdk.onSessionState({ sessionState: 'SESSION_START_FAILED' });
+      sdk.onSessionState({ sessionState: 'SESSION_START_FAILED', session: null as never });
       throw 'session_error';
     });
-
-    expect(await useCast().castMedia('https://example.org/a.mp4', A)).toBe(false);
-    expect(useCast().castError.value).toBe('session_error');
+    await castA();
+    expect(castFailed.value).toBe(true);
+    expect(playback().cast).toBeNull();
   });
 
-  it('proceeds on the session event when requestSession never settles', async() => {
-    sdk.requestSession.mockImplementation(() => new Promise(() => {}));
-
-    const done = useCast().castMedia('https://example.org/a.mp4', A);
-    // Chrome on Android: no receiver action, so a fresh session reports RESUMED
-    sdk.start('SESSION_RESUMED');
-
-    expect(await done).toBe(true);
-    expect(usePlaybackStore().cast).toMatchObject({ videoKey: 'vid-A', loading: false });
+  it.each(['SESSION_STARTED', 'SESSION_RESUMED'])('takes %s for the session when the SDK leaves its promise pending', async state => {
+    sdk.requestSession.mockImplementation(() => new Promise(() => sdk.start(state)));
+    await castA();
+    expect(playback().cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
-  it('falls back to the video still on the receiver when a second load fails', async() => {
-    const playback = usePlaybackStore();
-    await useCast().castMedia('https://example.org/a.mp4', A);
-    sdk.loadMedia.mockRejectedValue('load_failed');
+  it('falls back to what the TV still plays when a load fails', async() => {
+    await castA();
+    sdk.loadMedia.mockRejectedValue('load_media_failed');
+    await castB();
 
-    expect(await useCast().castMedia('https://example.org/b.mp4', B)).toBe(false);
-    expect(useCast().castError.value).toBe('load_failed');
-    expect(playback.cast).toMatchObject({ videoKey: 'vid-A', loading: false });
+    expect(castFailed.value).toBe(true);
+    expect(playback().cast).toMatchObject({ videoKey: 'vid-A', loading: false });
   });
 
-  it('goes idle when the session ends', async() => {
-    const playback = usePlaybackStore();
-    await useCast().castMedia('https://example.org/a.mp4', A);
+  it('says nothing about a load that a newer one replaced', async() => {
+    sdk.start();
+    let fail = (_error: string) => {};
+    let land = () => {};
+    sdk.loadMedia
+      .mockImplementationOnce(() => new Promise((_, reject) => {
+        fail = reject;
+      }))
+      .mockImplementationOnce(() => new Promise(resolve => {
+        land = () => {
+          sdk.plays('vid-B');
+          resolve();
+        };
+      }));
+    const first = castA();
+    const second = castB();
+    fail('session_error');
+    await first;
+    expect(playback().cast).toMatchObject({ videoKey: 'vid-B', loading: true });
 
-    useCast().stopCasting();
-    expect(playback.cast).toBeNull();
+    land();
+    await second;
+    expect(castFailed.value).toBe(false);
+    expect(playback().cast).toMatchObject({ videoKey: 'vid-B', loading: false });
   });
-});
 
-describe('useCast — stopping', () => {
-  it('abandons a load that is still in flight when the session ends', async() => {
-    const playback = usePlaybackStore();
+  it('gives up a load when the session ends', async() => {
+    sdk.start();
     sdk.loadMedia.mockImplementation(() => new Promise(() => {}));
+    castA();
+    expect(playback().cast!.loading).toBe(true);
 
-    useCast().castMedia('https://example.org/a.mp4', A);
-    await vi.waitFor(() => expect(playback.cast?.loading).toBe(true));
-
-    useCast().stopCasting();
-    expect(playback.cast).toBeNull();
+    tv.stopCasting();
+    expect(playback().cast).toBeNull();
+    expect(isConnected.value).toBe(false);
   });
 });
 
-describe('useCast — joining a running session', () => {
-  it('asks the receiver for its status and adopts the media it reports', () => {
-    const playback = usePlaybackStore();
-    sdk.start('SESSION_RESUMED');
-    expect(playback.cast).toBeNull();
-    expect(sdk.sendMessage).toHaveBeenCalledWith(
-      'urn:x-cast:com.google.cast.media',
-      expect.objectContaining({ type: 'GET_STATUS' }),
-    );
+describe('the controls', () => {
+  beforeEach(castA);
 
-    sdk.media = mediaOf('vid-B', { playerState: 'PAUSED', activeTrackIds: [] });
+  it('show a jump and a volume before the TV confirms them, and a volume turns the sound on', () => {
+    tv.seekTo(80);
+    expect(playback().cast!.position).toBe(80);
+
+    tv.toggleMute();
+    expect(isMuted.value).toBe(true);
+    tv.setVolume(0.3);
+    expect(volumeLevel.value).toBe(0.3);
+    expect(isMuted.value).toBe(false);
+  });
+
+  it('switch the subtitles, and know when there are none', () => {
+    tv.toggleCaptions();
+    expect(playback().cast!.captions).toBe(false);
+    tv.toggleCaptions();
+    expect(playback().cast!.captions).toBe(true);
+
+    sdk.media!.media.tracks = null;
     sdk.onPlayerChange();
+    expect(playback().cast!.captions).toBeNull();
+  });
 
-    expect(playback.cast).toEqual({ videoKey: 'vid-B', loading: false, position: 30, duration: 100, paused: true });
-    expect(useCast().captionsEnabled.value).toBe(false);
-    expect(useCast().castDeviceName.value).toBe('Living room');
+  it('stay for a TV whose video ended, so that it can be disconnected', () => {
+    sdk.plays(null);
+    expect(playback().cast).toBeNull();
+    expect(isConnected.value).toBe(true);
+
+    tv.stopCasting();
+    expect(isConnected.value).toBe(false);
   });
 });
 
-describe('useCast — rejoining an earlier cast', () => {
-  it('rejoins without a picker when the page comes back after the session dropped', async() => {
-    await useCast().castMedia('https://example.org/a.mp4', A);
-    sdk.requestSession.mockClear();
+describe('coming back to a cast', () => {
+  const comeBack = () => document.dispatchEvent(new Event('visibilitychange'));
+
+  it('asks a joined TV what it plays', () => {
+    sdk.start('SESSION_RESUMED');
+    expect(playback().cast).toBeNull();
+    expect(sdk.sendMessage).toHaveBeenCalledWith('urn:x-cast:com.google.cast.media', expect.objectContaining({ type: 'GET_STATUS' }));
+
+    sdk.plays('vid-B', { currentTime: 30, isPaused: true });
+    expect(playback().cast).toMatchObject({ videoKey: 'vid-B', position: 30, paused: true });
+  });
+
+  it('rejoins without a picker when the page comes back and the session is gone', async() => {
+    await castA();
+    comeBack();
+    expect(sdk.requestSessionById).not.toHaveBeenCalled();
 
     sdk.end();
-    expect(usePlaybackStore().cast).toBeNull();
-    document.dispatchEvent(new Event('visibilitychange'));
-
+    sdk.requestSession.mockClear();
+    comeBack();
     expect(sdk.requestSessionById).toHaveBeenCalledWith('session-1');
     expect(sdk.requestSession).not.toHaveBeenCalled();
   });
 
-  it('leaves a session that exists alone', async() => {
-    await useCast().castMedia('https://example.org/a.mp4', A);
-
-    document.dispatchEvent(new Event('visibilitychange'));
-    expect(sdk.requestSessionById).not.toHaveBeenCalled();
-  });
-
   it('does not rejoin while the device picker is open', async() => {
-    await useCast().castMedia('https://example.org/a.mp4', A);
-    sdk.end();
     sdk.requestSession.mockImplementation(() => new Promise(() => {}));
-    useCast().castMedia('https://example.org/a.mp4', A);
-
-    document.dispatchEvent(new Event('visibilitychange'));
+    const done = castA();
+    comeBack();
     expect(sdk.requestSessionById).not.toHaveBeenCalled();
 
     sdk.start();
-    await vi.waitFor(() => expect(useCast().isAwaitingDevice.value).toBe(false));
-  });
-
-  it('stays connected when the video finishes, so the cast can be stopped', async() => {
-    await useCast().castMedia('https://example.org/a.mp4', A);
-
-    sdk.media = null;
-    sdk.onPlayerChange();
-    expect(usePlaybackStore().cast).toBeNull();
-    expect(useCast().isConnected.value).toBe(true);
-
-    useCast().stopCasting();
-    expect(useCast().isConnected.value).toBe(false);
-  });
-});
-
-describe('useCast — overlapping loads', () => {
-  it('does not report a load that a newer one replaced', async() => {
-    let failFirst = (_reason: string) => {};
-    sdk.loadMedia.mockImplementationOnce(() => new Promise((_resolve, reject) => {
-      failFirst = reject;
-    }));
-
-    const first = useCast().castMedia('https://example.org/a.mp4', A);
-    await vi.waitFor(() => expect(sdk.loadMedia).toHaveBeenCalledTimes(1));
-    const second = useCast().castMedia('https://example.org/a-720.mp4', A);
-    failFirst('load_cancelled');
-
-    expect(await first).toBe(false);
-    expect(await second).toBe(true);
-    expect(useCast().castError.value).toBeNull();
+    await done;
   });
 });

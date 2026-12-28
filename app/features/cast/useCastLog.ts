@@ -43,8 +43,8 @@ export function castDebugEnabled() {
 }
 
 function formatArg(arg: unknown) {
-  if (typeof arg === 'string') {
-    return arg;
+  if (typeof arg === 'string' || arg instanceof Error) {
+    return String(arg);
   }
   try {
     return JSON.stringify(arg);
@@ -75,7 +75,7 @@ export function castLog(...args: unknown[]) {
 // Failures always reach the console; the trace only mirrors them when enabled
 export function reportCastError(message: string, error: unknown) {
   console.error(`[cast] ${message}`, error);
-  castLog('ERROR', message, errorCodeOf(error));
+  castLog('ERROR', message, error);
 }
 
 export function clearCastLog() {
