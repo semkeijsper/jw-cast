@@ -56,11 +56,10 @@ export function useMediaItems() {
       .find(Boolean);
   }
 
-  const preferredSubtitles = computed(() => languageStore.subtitleLanguage ?? languageStore.siteLanguage);
   const audioLanguage = computed(() =>
-    firstAvailable(languageStore.videoLanguage ?? 'en', languageStore.siteLanguage, 'en'));
+    firstAvailable(languageStore.preferredAudio, languageStore.siteLanguage, 'en'));
   const subtitleLanguage = computed(() =>
-    firstAvailable(preferredSubtitles.value, audioLanguage.value?.locale));
+    firstAvailable(languageStore.preferredSubtitles, audioLanguage.value?.locale));
 
   const audio = useVideo('audio', () => [audioLanguage.value?.code]);
   const subtitles = useVideo('subtitles', () => [subtitleLanguage.value?.code]);
@@ -90,8 +89,8 @@ export function useMediaItems() {
     subtitleLanguage,
     /** The language that was asked for, when the video does not have it */
     missingSubtitles: computed(() =>
-      (subtitleLanguage.value && subtitleLanguage.value.locale !== preferredSubtitles.value
-        ? languageStore.findLanguage(preferredSubtitles.value)
+      (subtitleLanguage.value && subtitleLanguage.value.locale !== languageStore.preferredSubtitles
+        ? languageStore.findLanguage(languageStore.preferredSubtitles)
         : undefined)),
     subtitleUrl: computed(() => subtitleUrlOf(subtitles.video.value)),
     subtitleLoading: subtitles.isLoading,

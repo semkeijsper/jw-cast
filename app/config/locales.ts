@@ -47,6 +47,8 @@ interface OwnTexts {
   retry: string;
   transcript: string;
   copy: string;
+  tvMode: string;
+  leaveTvMode: string;
 }
 
 export type TextKey = keyof typeof jwTexts | keyof OwnTexts;
@@ -69,6 +71,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Opnieuw proberen',
     transcript: 'Transcript',
     copy: 'Kopiëren',
+    tvMode: 'Tv-modus',
+    leaveTvMode: 'Tv-modus verlaten',
     lnkHelpView: 'Handleiding',
   },
   en: {
@@ -82,6 +86,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Retry',
     transcript: 'Transcript',
     copy: 'Copy',
+    tvMode: 'TV mode',
+    leaveTvMode: 'Leave TV mode',
     lnkHelpView: 'Guide',
   },
   es: {
@@ -94,6 +100,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Reintentar',
     transcript: 'Transcripción',
     copy: 'Copiar',
+    tvMode: 'Modo TV',
+    leaveTvMode: 'Salir del modo TV',
   },
   pt: {
     code: 'T',
@@ -105,6 +113,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Tentar de novo',
     transcript: 'Transcrição',
     copy: 'Copiar',
+    tvMode: 'Modo TV',
+    leaveTvMode: 'Sair do modo TV',
   },
   fr: {
     code: 'F',
@@ -116,6 +126,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Réessayer',
     transcript: 'Transcription',
     copy: 'Copier',
+    tvMode: 'Mode TV',
+    leaveTvMode: 'Quitter le mode TV',
   },
   de: {
     code: 'X',
@@ -127,6 +139,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Erneut versuchen',
     transcript: 'Transkript',
     copy: 'Kopieren',
+    tvMode: 'TV-Modus',
+    leaveTvMode: 'TV-Modus verlassen',
   },
   it: {
     code: 'I',
@@ -138,6 +152,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Riprova',
     transcript: 'Trascrizione',
     copy: 'Copia',
+    tvMode: 'Modalità TV',
+    leaveTvMode: 'Esci dalla modalità TV',
   },
   ja: {
     code: 'J',
@@ -149,6 +165,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: '再試行',
     transcript: 'トランスクリプト',
     copy: 'コピー',
+    tvMode: 'テレビモード',
+    leaveTvMode: 'テレビモードを終了',
   },
   ko: {
     code: 'KO',
@@ -160,6 +178,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: '다시 시도',
     transcript: '대본',
     copy: '복사',
+    tvMode: 'TV 모드',
+    leaveTvMode: 'TV 모드 종료',
   },
   ru: {
     code: 'U',
@@ -171,6 +191,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Повторить',
     transcript: 'Расшифровка',
     copy: 'Копировать',
+    tvMode: 'Режим ТВ',
+    leaveTvMode: 'Выйти из режима ТВ',
   },
   pl: {
     code: 'P',
@@ -182,6 +204,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Spróbuj ponownie',
     transcript: 'Transkrypcja',
     copy: 'Kopiuj',
+    tvMode: 'Tryb TV',
+    leaveTvMode: 'Wyłącz tryb TV',
   },
   tl: {
     code: 'TG',
@@ -193,6 +217,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Subukan ulit',
     transcript: 'Transkripsiyon',
     copy: 'Kopyahin',
+    tvMode: 'TV mode',
+    leaveTvMode: 'Umalis sa TV mode',
   },
   cmn_hans: {
     code: 'CHS',
@@ -204,6 +230,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: '重试',
     transcript: '文字记录',
     copy: '复制',
+    tvMode: '电视模式',
+    leaveTvMode: '退出电视模式',
   },
   da: {
     code: 'D',
@@ -215,6 +243,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Prøv igen',
     transcript: 'Udskrift',
     copy: 'Kopiér',
+    tvMode: 'Tv-tilstand',
+    leaveTvMode: 'Forlad tv-tilstand',
   },
   fi: {
     code: 'FI',
@@ -226,6 +256,8 @@ export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } 
     retry: 'Yritä uudelleen',
     transcript: 'Tekstiversio',
     copy: 'Kopioi',
+    tvMode: 'TV-tila',
+    leaveTvMode: 'Poistu TV-tilasta',
   },
 };
 

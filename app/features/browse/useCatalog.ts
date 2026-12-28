@@ -19,13 +19,14 @@ export function useCatalog() {
       fetchCategory(code!, name, limit).catch(() => undefined)));
   });
 
-  const failed = computed(() => !!data.value?.includes(undefined));
+  const isIncomplete = computed(() => !!data.value?.includes(undefined));
   return {
     categories: computed(() => data.value?.filter(category => !!category) ?? []),
     isEmpty: computed(() => !!data.value?.length && data.value.every(category => category === null)),
-    failed,
+    failed: computed(() => languageStore.failed || isIncomplete.value),
     retry() {
-      if (failed.value) {
+      languageStore.retry();
+      if (isIncomplete.value) {
         refresh();
       }
     },

@@ -1,3 +1,13 @@
+import type { Router } from 'vue-router';
+
+/** Waits for the step in the history that closing a dialog takes. A second step at once would get lost */
+export function afterNavigation(router: Router, run: () => void) {
+  const stop = router.afterEach(() => {
+    stop();
+    setTimeout(run);
+  });
+}
+
 /**
  * Whether a dialog is open, kept in the history of the browser, so that Back
  * closes it on the first page of a visit too. Give the dialog
@@ -22,15 +32,22 @@ export function useBackDialog(name: string) {
       router.back();
     }
   }
-  watch(open, step);
+  // A video can open over the dialog, which then waits below it
+  const currentVideo = () => router.currentRoute.value.params.videoId;
+  let videoId = currentVideo();
+  watch(open, isOpen => {
+    if (isOpen) {
+      videoId = currentVideo();
+    }
+    step();
+  });
 
   onScopeDispose(router.afterEach((to, _, failure) => {
     if (stepping) {
       stepping = false;
       step();
     }
-    // A video opens over the dialog
-    else if (!failure && !to.params.videoId) {
+    else if (!failure && to.params.videoId === videoId) {
       open.value = isInHistory();
     }
   }));

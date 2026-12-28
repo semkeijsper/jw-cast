@@ -104,7 +104,7 @@ export default defineNuxtConfig({
     prerender: {
       // With a page of its own, GitHub answers a language with 200 and with tags
       // for search engines and link previews, which run no JavaScript
-      routes: pages.map(page => `${baseURL}${page}`),
+      routes: [...pages, 'tv'].map(page => `${baseURL}${page}`),
       // `nl.html`, because GitHub sends `/nl` on to `/nl/` for `nl/index.html`
       autoSubfolderIndex: false,
     },

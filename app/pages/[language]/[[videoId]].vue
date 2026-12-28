@@ -19,7 +19,7 @@
 
     <v-divider />
 
-    <LoadFailed v-if="languageStore.failed || failed" class="mt-6" @retry="retry" />
+    <LoadFailed v-if="failed" class="mt-6" @retry="retry" />
     <p v-else-if="isEmpty" class="mt-6">{{ languageStore.t('MsgNoContent') }}</p>
 
     <template v-for="(category, i) in categories" :key="category.key">
@@ -34,31 +34,13 @@
 
 <script setup lang="ts">
 import { mdiTranslate } from '@mdi/js';
-import { langTag } from '~/config/locales';
 
 // One page for every language and video: with a page per address, opening a
 // video would build the catalog again
 definePageMeta({ key: 'catalog' });
 
 const languageStore = useLanguageStore();
-const route = useRoute();
 const router = useRouter();
 
-const { categories, isEmpty, failed, retry: retryCatalog } = useCatalog();
-function retry() {
-  languageStore.retry();
-  retryCatalog();
-}
-
-watch(() => languageStore.isUnknown, unknown => {
-  if (unknown) {
-    router.replace({ params: { ...route.params, language: 'en' } });
-  }
-}, { immediate: true });
-
-// The tags for search engines are in the page itself (build/page-head.ts)
-useHead({
-  title: () => languageStore.t('title'),
-  htmlAttrs: { lang: () => langTag(languageStore.siteLanguage) },
-});
+const { categories, isEmpty, failed, retry } = useCatalog();
 </script>
