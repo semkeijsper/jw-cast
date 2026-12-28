@@ -21,12 +21,14 @@ Measured on 2026-12-28 at `46a9b04`.
 | All JavaScript | 264 KB gzipped | about 230 KB |
 | Built site | 7.7 MB | under 2 MB |
 
-Lint, type check, the 102 unit and component tests and the 7 browser tests pass. No real Chromecast, Samsung TV or phone was used.
+Lint, type check, the 102 unit and component tests and the 7 browser tests pass. On an Android phone with a real Chromecast, casting and the player work and Reconnect does not. A Samsung TV and an iPhone are untested.
 
 ## Rules for every job
 
 - Read the decision records and the reports named in the job first.
-- Touch only the files of your job. Report anything else you find instead of fixing it.
+- Touch only the files of your job and their specs. Report anything else you find instead of fixing it.
+- Put a new browser test in a file of its own. Only jobs 2, 3 and 6 change the existing files in `test/e2e/`.
+- Of two jobs side by side, the second to merge first merges the trunk and runs every check again.
 - Correct or delete what your change makes untrue in `CLAUDE.md`, and nothing else there.
 - Reproduce a bug before fixing it, and leave a test that fails without the fix.
 - Keep Chromium 85 working: no API or CSS from a later version without a check there.
@@ -37,6 +39,7 @@ Lint, type check, the 102 unit and component tests and the 7 browser tests pass.
 
 | Step | Jobs | |
 |---|---|---|
+| 0 | the pull request that repairs Reconnect | must be merged before job 1 |
 | 1 | 1 | alone, it moves every file |
 | 2 | 2 | alone, it touches every template |
 | 3 | 3 | alone, the other jobs build on it |
@@ -73,7 +76,7 @@ Lint, type check, the 102 unit and component tests and the 7 browser tests pass.
 - Load the Cast script from `initCast()` after its callback is set. In the built page the script tag now comes first.
 - Remove `@mdi/font`, `@teages/nuxt-legacy`, `@vitejs/plugin-legacy`, `postcss-viewport-unit-fallback`, `eslint-plugin-import-lite`, the Plyr patch, `.npmrc` and the pnpm settings that do nothing.
 
-**Files** `nuxt.config.ts`, `build/`, `package.json`, styles, and every template lightly. **Check** five loads each in Chromium 85 and 94 and the current one, light and dark; switch the theme while open; compare computed styles with `tools/styling/diff.mjs`; look at the cast bar in every state.
+**Files** `nuxt.config.ts`, `build/`, `package.json`, styles, `initCast()` in `useCast.ts`, and every template lightly. **Check** five loads each in Chromium 85 and 94 and the current one, light and dark; switch the theme while open; compare computed styles with `tools/styling/diff.mjs`; look at the cast bar in every state.
 
 ## 3. The URL and the data
 
@@ -86,9 +89,9 @@ Lint, type check, the 102 unit and component tests and the 7 browser tests pass.
 - The catalog no longer waits for translations, no longer loads twice on a language switch, and says so when a language has no videos.
 - `/#/en` links from the live site keep their language. Chinese, Filipino and Norwegian browsers land on their own language.
 - The language choice moves to `useCookie` without the persistence plugin (choice H).
-- The `ui` store goes: each dialog holds its own open state.
+- The `ui` store goes. Each dialog holds its own open state, the transcript panel state moves to `features/player`, and the opened video to `common`.
 
-**Files** `common/` stores and API, `app.vue`, `pages/`, `features/player/useMediaItems.ts`, the open and close code in `VideoDialog.vue`, the fetch in `VideoCategory.vue`, `VideoCard.vue`, `LanguageSelect.vue`, and the persistence plugin in `package.json` and `nuxt.config.ts`. **Check** the scripts in `tools/data` and `tools/pages` that fail today; a visit with the cookies of the live site; first card not later than now.
+**Files** `common/` stores and API, `app.vue`, `pages/`, `features/player/useMediaItems.ts`, the open and close code in `VideoDialog.vue`, the fetch in `VideoCategory.vue`, `VideoCard.vue`, `LanguageSelect.vue`, the persistence plugin in `package.json` and `nuxt.config.ts`, and the few lines that use the `ui` store in every other component. **Check** the scripts in `tools/data` and `tools/pages` that fail today; a visit with the cookies of the live site; first card not later than now.
 
 ## 4. Search
 
@@ -100,7 +103,7 @@ Lint, type check, the 102 unit and component tests and the 7 browser tests pass.
 - Clearing the field or changing the language drops running requests.
 - Show the messages and sort labels that jw.org sends (choice G).
 
-**Files** `features/search/` only. **Check** clear while loading, a failing third page, no results in Spanish, every link form, the list on a phone.
+**Files** `features/search/`. **Check** clear while loading, a failing third page, no results in Spanish, every link form, the list on a phone.
 
 ## 5. Catalog, guide and footer
 
@@ -111,7 +114,7 @@ Lint, type check, the 102 unit and component tests and the 7 browser tests pass.
 - The Feedback buttons (choice A).
 - `VideoCard` with Vuetify's own gradient and hover, page width from Vuetify's container.
 
-**Files** `features/browse/`, `app.vue`, the page template, `TutorialDialog`, `GetNotifiedDialog`, `AppFooter`, `PageSection`, `VideoCard`, their tables in `config/`, and Swiper in `package.json` and `nuxt.config.ts`. **Check** rows with mouse, touch and keyboard, on a phone, at 1920 px and in Chromium 85.
+**Files** `features/browse/`, `app.vue`, the page template, `TutorialDialog`, `GetNotifiedDialog`, `AppFooter`, `PageSection`, `VideoCard`, `settings.scss`, their tables in `config/`, and Swiper in `package.json` and `nuxt.config.ts`. **Check** rows with mouse, touch and keyboard, on a phone, at 1920 px and in Chromium 85.
 
 ## 6. Player and transcript
 
@@ -123,7 +126,7 @@ Lint, type check, the 102 unit and component tests and the 7 browser tests pass.
 - The transcript button through `<Teleport>`, with a translated name.
 - The cast bar no longer covers the last lines of the transcript on a phone.
 - Repair the browser test for resuming, which takes a branch that tests nothing, and the wait in `helpers.ts:94`.
-- Leave the fullscreen CSS as it is.
+- Halve the fullscreen CSS: one class on the player instead of every rule written twice (`styling.md` 12).
 
 **Files** `features/player/`, `test/e2e/`. **Check** a subtitle switch never reloads the video; resume; fullscreen; the transcript on a phone, on a desktop and in Chromium 85.
 
@@ -132,28 +135,30 @@ Lint, type check, the 102 unit and component tests and the 7 browser tests pass.
 **Effort** xhigh. **Needs** 6. **Beside** 8. **Lines** about −430. **Report** `player.md` 1.5 to 1.10, 2.4 to 2.6, 2.8 and 4.
 
 - Show an error when starting a cast fails. Today it is silent, because Google's SDK reports the failure in an order the test fake does not copy.
-- Rejoin with `chrome.cast.requestSessionById`. The method used now does not exist.
-- After Stop, no offer to reconnect. Show the name of the TV instead of the app.
+- Keep how Reconnect works, and its tests, as the pull request of step 0 left them.
+- After Stop, no offer to reconnect. Take the name of the TV from the device: on a computer the bar may name the app instead.
 - Volume, pause and seek react at once, and the seek bar works by keyboard.
 - One `playback.cast` object instead of thirteen exported refs. `lastCast` in localStorage in a few lines.
 - `@types/chromecast-caf-sender` instead of our own SDK types.
 - The button says "Casten" (choice F).
 - A browser test that casts, pauses, seeks and stops against a fake SDK that behaves like the real one.
-- Keep the debug panel and log.
+- Keep the debug panel and log until Reconnect is confirmed on a real Chromecast. Then delete both, about 200 lines.
 
-**Files** `features/cast/`, `package.json`. **Check** `tools/player/caf.test.ts` against Google's real framework file. A real Chromecast stays untested.
+**Files** `features/cast/`, `package.json`. **Check** `tools/player/caf.test.ts`, which runs `useCast` against Google's real framework file; the README in `tools/` says how. A real Chromecast stays untested.
 
 ## 8. Texts and search metadata
 
 **Effort** high. **Needs** 4, 5 and 6. **Beside** 7. **Lines** about −730, of which 307 sitemap. **Reports** `text.md` A3, A4, B4 to B6, B8, C, D1 and D4 to D7, `build.md` 6, 7 and 14.
 
 - One `config/locales.ts` for our own texts, titles and descriptions. A missing text or a mistyped key fails the build.
-- Drop our copies of texts that jw.org already translates. Correct the Polish and Danish word for subtitles.
+- English keeps a text for every key the app uses, because the page does not wait for translations. The other languages keep only what jw.org lacks.
+- The typed keys include those of job 7: `lblCast`, `btnResume`, `msgGeneralErrorDialogBody`, `lblDisconnectCast`, and the ones for play, pause, mute and subtitles.
+- Correct the Polish and Danish word for subtitles.
 - Page heads and sitemap made from that table. Pages at `/nl` instead of a redirect to `/nl/`.
-- Nuxt's own `404.html` replaces ours and its restore script.
+- Nuxt's own `404.html` replaces ours and its restore script. Today's `staging.yml` fails without ours, so if GitHub refuses the new workflow, wait with this until Sem has moved it.
 - A name in the web manifest, and a shorter `staging.yml` that no longer has to patch files.
 
-**Files** `config/`, `common/language.ts`, `nuxt.config.ts`, `build/`, `public/`, `staging.yml`, and text keys in templates outside `features/cast/`. Keep the keys that job 7 uses. **Check** the head of every page with and without the staging address; a video link opened directly on staging; `/ja` with jw.org blocked.
+**Files** `config/`, `common/language.ts`, `nuxt.config.ts`, `build/`, `public/`, `staging.yml`, and text keys in templates outside `features/cast/`. **Check** the head of every page with and without the staging address; a video link opened directly on staging; `/ja` with jw.org blocked.
 
 ## 9. Final check
 
@@ -164,7 +169,7 @@ Lint, type check, the 102 unit and component tests and the 7 browser tests pass.
 - Fix what is small, and list the rest with a recommendation.
 - Write the list below as steps Sem can follow.
 
-Only real devices can show: whether a 2022 Samsung TV loads and plays; the name of the TV in the cast bar; whether a cast is found again after a reload; Stop, seek and volume on a real Chromecast; Android's back button and keyboard; rotating a phone.
+Only real devices can show: whether a 2022 Samsung TV loads and plays; Reconnect after closing the browser; Stop, seek and volume on a Chromecast; the name of the TV when casting from a computer; Android's back button and keyboard; rotating a phone; an iPhone.
 
 ## 10. Documentation
 
