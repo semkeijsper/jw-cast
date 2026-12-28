@@ -22,11 +22,11 @@
       <v-divider class="mt-8" />
     </PageSection>
 
-    <PageSection v-if="languageStore.failed || catalog.error.value">
+    <PageSection v-if="languageStore.failed || failed">
       <LoadFailed @retry="retry" />
     </PageSection>
 
-    <PageSection v-else-if="categories?.length === 0">
+    <PageSection v-else-if="isEmpty">
       {{ languageStore.t('MsgNoContent') }}
     </PageSection>
 
@@ -34,7 +34,7 @@
       v-for="(category, i) in categories"
       :key="category.key"
       :category="category"
-      :divider="i < categories!.length - 1"
+      :divider="i < categories.length - 1"
       :grid="category.key === 'LatestVideos'"
     >
       <GetNotifiedDialog v-if="category.key === 'LatestVideos'" />
@@ -54,14 +54,10 @@ const languageStore = useLanguageStore();
 const route = useRoute();
 const router = useRouter();
 
-const catalog = useCatalog();
-const categories = catalog.data;
-
+const { categories, isEmpty, failed, retry: retryCatalog } = useCatalog();
 function retry() {
   languageStore.retry();
-  if (catalog.error.value) {
-    catalog.refresh();
-  }
+  retryCatalog();
 }
 
 watch(() => languageStore.isUnknown, unknown => {

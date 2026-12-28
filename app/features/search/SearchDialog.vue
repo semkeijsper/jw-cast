@@ -7,8 +7,17 @@
     transition="dialog-bottom-transition"
   >
     <template #activator="{ props: button }">
-      <v-btn v-if="xs" v-bind="button" :aria-label="languageStore.t('lnkSearch')" :icon="mdiMagnify" />
-      <v-btn v-else v-bind="button" :prepend-icon="mdiMagnify">{{ languageStore.t('lnkSearch') }}</v-btn>
+      <v-btn
+        v-if="xs"
+        v-bind="button"
+        :aria-label="languageStore.t('lnkSearch')"
+        :disabled="!languageStore.siteCode"
+        :icon="mdiMagnify"
+      />
+
+      <v-btn v-else v-bind="button" :disabled="!languageStore.siteCode" :prepend-icon="mdiMagnify">
+        {{ languageStore.t('lnkSearch') }}
+      </v-btn>
     </template>
 
     <v-card class="d-flex flex-column">
@@ -215,6 +224,27 @@ async function loadToken() {
   jwt.value = await fetchToken();
 }
 
+async function openLink({ lank, wtlocale, locale }: { lank?: string; wtlocale?: string; locale?: string }) {
+  const { siteCode, siteLanguage, languages } = languageStore;
+  // Some videos exist in neither the site language nor English, so the
+  // language of the link goes last
+  const linked = languages.find(l => l.code === wtlocale || l.locale === locale);
+  const choices = [[siteCode, siteLanguage], ['E', siteLanguage], [linked?.code, linked?.locale]];
+  try {
+    for (const [code, language] of choices) {
+      if (lank && code && await fetchVideo(code, lank)) {
+        router.push({ params: { language, videoId: lank } });
+        searchQuery.value = '';
+        return;
+      }
+    }
+  }
+  catch {
+    // Said below, as for a video that does not exist
+  }
+  hasError.value = true;
+}
+
 // Guards against a slow earlier response overwriting a newer one
 // (page/sort changes bypass the debounce and can race)
 let requestId = 0;
@@ -289,13 +319,7 @@ watch(searchQuery, async value => {
   // Pasted jw.org finder / media-items link → open that video directly
   const parsed = parseVideoLink(value);
   if (parsed.kind === 'finder' || parsed.kind === 'mediaitems') {
-    if (parsed.lank) {
-      router.push({ params: { videoId: parsed.lank } });
-      searchQuery.value = '';
-    }
-    else {
-      hasError.value = true;
-    }
+    await openLink(parsed);
     return;
   }
 

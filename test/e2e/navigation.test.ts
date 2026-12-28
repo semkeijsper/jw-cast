@@ -112,6 +112,11 @@ describe('the address', async() => {
       'languages/E/all',
       'translations/E',
     ]);
+
+    await page.goBack();
+    await page.waitForURL(`**/${SITE_LOCALE}`);
+    expect(await page.getByRole('combobox', { name: names.lnkLanguage, exact: true }).inputValue()).toBe('');
+    expect(await page.locator('.v-main .v-autocomplete__selection-text').textContent()).toBe('Nederlands');
   });
 
   it('offers to try again when a video does not load', async() => {

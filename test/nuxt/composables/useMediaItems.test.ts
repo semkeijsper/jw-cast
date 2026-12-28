@@ -78,7 +78,9 @@ describe('useMediaItems', () => {
     await subtitlesOf(items, 'pub-a-O.vtt');
 
     useLanguageStore().videoLanguage = 'es';
+    expect(items.audioLoading.value).toBe(true);
     await vi.waitFor(() => expect(items.videoMedia.value?.title).toBe('pub-a in S'));
+    expect(items.audioLoading.value).toBe(false);
     expect(items.subtitleUrl.value).toBe('pub-a-O.vtt');
   });
 

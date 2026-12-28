@@ -1,7 +1,7 @@
 <template>
   <v-menu location="bottom end" transition="slide-y-transition">
     <template #activator="{ props: menuProps }">
-      <v-btn :aria-label="languageStore.t('btnDownload')" :icon="mdiDownload" v-bind="menuProps" />
+      <v-btn :aria-label="languageStore.t('btnDownload')" :icon="mdiDownload" :loading="loading" v-bind="menuProps" />
     </template>
 
     <v-list>
@@ -44,6 +44,7 @@ import { mdiDownload, mdiOpenInNew } from '@mdi/js';
 const props = defineProps<{
   videoMedia: Video | null;
   subtitleUrl: string | null;
+  loading: boolean;
 }>();
 
 const languageStore = useLanguageStore();

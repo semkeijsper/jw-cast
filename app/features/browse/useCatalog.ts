@@ -5,15 +5,29 @@ const rows = [
   { name: 'StudioNewsReports', limit: 9 },
 ];
 
-/** The categories on the page, without those that jw.org lacks in the site language */
+/**
+ * The categories on the page, without those that jw.org lacks in the site
+ * language. They come in together, so that no row pushes down a card that
+ * somebody is about to click.
+ */
 export function useCatalog() {
   const languageStore = useLanguageStore();
-  return useAsyncData(() => `catalog/${languageStore.siteCode}`, async() => {
+  // Null is a category that the language lacks, undefined one that failed
+  const { data, refresh } = useAsyncData(() => `catalog/${languageStore.siteCode}`, async() => {
     const code = languageStore.siteCode;
-    if (!code) {
-      return null;
-    }
-    const categories = await Promise.all(rows.map(({ name, limit }) => fetchCategory(code, name, limit)));
-    return categories.filter(category => category !== null);
+    return Promise.all((code ? rows : []).map(({ name, limit }) =>
+      fetchCategory(code!, name, limit).catch(() => undefined)));
   });
+
+  const failed = computed(() => !!data.value?.includes(undefined));
+  return {
+    categories: computed(() => data.value?.filter(category => !!category) ?? []),
+    isEmpty: computed(() => !!data.value?.length && data.value.every(category => category === null)),
+    failed,
+    retry() {
+      if (failed.value) {
+        refresh();
+      }
+    },
+  };
 }

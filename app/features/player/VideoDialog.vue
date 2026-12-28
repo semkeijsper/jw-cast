@@ -14,7 +14,7 @@
         </v-toolbar-title>
 
         <template #append>
-          <VideoDownloadMenu :subtitle-url="subtitleUrl" :video-media="videoMedia" />
+          <VideoDownloadMenu :loading="loading" :subtitle-url="subtitleUrl" :video-media="videoMedia" />
 
           <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="close" />
         </template>
@@ -60,7 +60,7 @@
                     color="primary"
                     :disabled="!bestFile(videoMedia)"
                     :icon="mdiPlay"
-                    :loading="subtitleLoading"
+                    :loading="loading"
                     size="x-large"
                     variant="elevated"
                     @click="onPlayOnTv"
@@ -128,7 +128,7 @@
 
         <v-card-actions>
           <CastButton
-            :loading="audioLoading || subtitleLoading"
+            :loading="loading"
             :subtitle-url="subtitleUrl"
             :video="video"
             :video-media="videoMedia"
@@ -202,6 +202,9 @@ const {
   subtitlesFailed,
   retrySubtitles,
 } = useMediaItems();
+
+// The files of the last language stay until those of the next one are in
+const loading = computed(() => audioLoading.value || subtitleLoading.value);
 
 const open = computed(() => !!route.params.videoId);
 let closing = false;

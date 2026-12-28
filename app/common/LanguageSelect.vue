@@ -1,6 +1,8 @@
 <template>
+  <!-- A new field after each pick: the old one would get its focus back, which
+       keeps the text of the pick in it and the keyboard of a phone open -->
   <v-autocomplete
-    ref="field"
+    :key="model"
     :aria-label="label"
     :error="failed"
     :item-title="languageLabel"
@@ -36,14 +38,11 @@ const emit = defineEmits<{ retry: [] }>();
 
 const languageStore = useLanguageStore();
 const model = defineModel<string>();
-const field = useTemplateRef<HTMLElement>('field');
 
+// Emptying the text field gives null; the last choice stays then
 function onSelect(locale: string | null) {
-  // Emptying the text field gives null; the last choice stays then
   if (locale) {
     model.value = locale;
-    // Puts the keyboard of a phone away
-    nextTick(() => field.value?.blur());
   }
 }
 </script>

@@ -219,7 +219,7 @@ Failures set `castError` (rendered by `CastErrorSnackbar.vue`) and log to the co
 - Sort (relevance / newest / oldest) and new queries reset to `offset 0` + clear `results` (debounced 400ms).
 - Stale responses are discarded via a latest-wins request id.
 - JWT is fetched lazily on first dialog open and refreshed on 401 with a single bounded retry.
-- Pasted jw.org finder / media-items links open the video directly; a link without a video surfaces the error alert.
+- Pasted jw.org finder / media-items links open the video directly, in the language of the link when neither the site language nor English has it; a link without a video surfaces the error alert.
 - Failed searches show a `v-alert`; zero results show the localized `noSearchResultsText` + `refineSearchResultsText`.
 
 ## Testing
