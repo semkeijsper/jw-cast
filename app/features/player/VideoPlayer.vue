@@ -52,6 +52,7 @@
 
 <script setup lang="ts">
 import type { Language, Video } from '~/common/types';
+import type { TextKey } from '~/config/locales';
 import { mdiScriptTextOutline } from '@mdi/js';
 import Plyr from 'plyr';
 
@@ -108,6 +109,25 @@ function showLine(event: Event) {
   (event.target as HTMLTrackElement).track.dispatchEvent(new Event('cuechange'));
 }
 
+const plyrTexts: Record<string, TextKey> = {
+  play: 'btnPlay',
+  pause: 'btnPause',
+  mute: 'btnMute',
+  unmute: 'btnUnmute',
+  volume: 'lblVolumeLevel',
+  seek: 'lblProgressBar',
+  enableCaptions: 'btnEnableSubtitles',
+  disableCaptions: 'btnDisableSubtitles',
+  enterFullscreen: 'btnEnableFullScreen',
+  exitFullscreen: 'btnDisableFullScreen',
+  captions: 'lblSubtitles',
+  disabled: 'lblOff',
+  settings: 'lblSettings',
+  quality: 'lblQuality',
+  speed: 'lblSpeed',
+  normal: 'lblPlaybackRateNormal',
+};
+
 onMounted(() => {
   video.value!.currentTime = playback.position;
   player = new Plyr(video.value!, {
@@ -119,6 +139,10 @@ onMounted(() => {
     ],
     quality: { default: 1080, options: [1080, 720, 480, 360, 240] },
     captions: { active: captionsOn, update: true },
+    // Plyr has English for a text that is not in yet
+    i18n: Object.fromEntries(Object.entries(plyrTexts)
+      .map(([name, key]) => [name, languageStore.t(key)])
+      .filter(([, text]) => text)),
     // Few enough options that the settings menu can't soft-lock
     speed: { selected: 1, options: [0.75, 1, 1.25, 1.5] },
     // The whole row, so that the transcript stays in sight

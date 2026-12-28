@@ -19,7 +19,7 @@
     </template>
 
     <v-list v-if="videoMedia">
-      <v-list-subheader>{{ languageStore.t('chromecast') }}</v-list-subheader>
+      <v-list-subheader>Chromecast</v-list-subheader>
 
       <v-list-item
         v-for="file in downloadableFiles(videoMedia).reverse()"

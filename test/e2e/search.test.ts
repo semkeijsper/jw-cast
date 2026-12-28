@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { createPage, setup } from '@nuxt/test-utils/e2e';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { uiStrings } from '~/config/uiStrings';
+import { locales } from '~/config/locales';
 import { browserSetup, resolveNames, SITE_LOCALE, VIDEO_LANK } from './helpers';
 
 describe('the search', async() => {
@@ -34,7 +34,7 @@ describe('the search', async() => {
 
     await page.route('**/search/results/**', route => route.abort());
     await scrollToEnd();
-    const retry = dialog().getByRole('button', { name: uiStrings[SITE_LOCALE]!.retry });
+    const retry = dialog().getByRole('button', { name: locales[SITE_LOCALE]!.retry });
     await retry.waitFor();
     expect(await cards().count()).toBe(shown);
 

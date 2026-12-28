@@ -8,15 +8,13 @@
       size="small"
       target="_blank"
     >
-      {{ languageStore.t('lnkSource') }}
+      GitHub
     </v-btn>
   </v-footer>
 </template>
 
 <script setup lang="ts">
 import { mdiGithub } from '@mdi/js';
-
-const languageStore = useLanguageStore();
 </script>
 
 <style scoped>

@@ -60,11 +60,15 @@ function hasSubtitles(item: MediaItem | undefined) {
   return Boolean(item?.files.some(f => f.subtitles?.url));
 }
 
-/** What the app calls its controls in the site language, under jw.org's own keys */
-export async function resolveNames(): Promise<Record<string, string>> {
-  const response = await fetch(`${MEDIATOR_URL}/translations/${SITE_CODE}`);
+export async function fetchTexts(code: string): Promise<Record<string, string>> {
+  const response = await fetch(`${MEDIATOR_URL}/translations/${code}`);
   const { translations } = await response.json() as { translations: Record<string, Record<string, string>> };
-  return translations[SITE_CODE]!;
+  return translations[code]!;
+}
+
+/** What the app calls its controls in the site language, under jw.org's own keys */
+export function resolveNames() {
+  return fetchTexts(SITE_CODE);
 }
 
 /**

@@ -1,8 +1,8 @@
 import type { Locator, Page } from 'playwright-core';
 import { createPage, setup } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { locales } from '~/config/locales';
 import { tutorialSteps } from '~/config/tutorialSteps';
-import { uiStrings } from '~/config/uiStrings';
 import { whatsappChannels } from '~/config/whatsappChannels';
 import { browserSetup, pickLanguage, resolveNames, SITE_LOCALE } from './helpers';
 
@@ -80,7 +80,7 @@ describe('the catalog', async() => {
     const { label, link } = whatsappChannels[SITE_LOCALE]!;
     expect(await page.getByRole('link', { name: label }).getAttribute('href')).toBe(link);
 
-    await page.getByRole('button', { name: uiStrings[SITE_LOCALE]!.guide }).click();
+    await page.getByRole('button', { name: locales[SITE_LOCALE]!.lnkHelpView }).click();
     for (const { title, body } of tutorialSteps[SITE_LOCALE]!) {
       await page.getByRole('heading', { name: title }).waitFor();
       await page.getByText(body).waitFor();

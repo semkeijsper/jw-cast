@@ -1,13 +1,13 @@
 <template>
   <v-dialog v-model="dialog" :fullscreen="xs" max-width="560px" scrollable>
     <template #activator="{ props: button }">
-      <v-btn v-bind="button" :aria-label="buttonText" :prepend-icon="mdiBookOpenBlankVariant">
-        <span v-if="!xs">{{ buttonText }}</span>
+      <v-btn v-bind="button" :aria-label="languageStore.t('lnkHelpView')" :prepend-icon="mdiBookOpenBlankVariant">
+        <span v-if="!xs">{{ languageStore.t('lnkHelpView') }}</span>
       </v-btn>
     </template>
 
     <v-card>
-      <v-toolbar color="primary" density="compact" :title="languageStore.t('tutorialTitle')">
+      <v-toolbar color="primary" density="compact" :title="languageStore.t('lnkHelpView')">
         <template #append>
           <v-btn :aria-label="languageStore.t('btnClose')" :icon="mdiClose" @click="dialog = false" />
         </template>
@@ -31,16 +31,11 @@
 <script setup lang="ts">
 import { mdiBookOpenBlankVariant, mdiClose } from '@mdi/js';
 import { tutorialSteps } from '~/config/tutorialSteps';
-import { uiStrings } from '~/config/uiStrings';
 
 const languageStore = useLanguageStore();
 const { xs } = useDisplay();
 
 const dialog = ref(false);
-
-// jw.org's own text for this is another phrase, so ours goes first
-const buttonText = computed(() =>
-  uiStrings[languageStore.siteLanguage]?.guide ?? languageStore.translations.lnkHelpView ?? uiStrings.en!.guide!);
 
 const steps = computed(() => tutorialSteps[languageStore.siteLanguage] ?? tutorialSteps.en!);
 </script>

@@ -1,9 +1,8 @@
 import type { Language, Translations } from '~/common/types';
 import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useLanguageStore } from '~/common/language';
-import { supportedLanguages } from '~/config/languages';
-import { uiStrings } from '~/config/uiStrings';
+import { supportedLanguages, useLanguageStore } from '~/common/language';
+import { locales } from '~/config/locales';
 import { setCookie, visit } from '../../visit';
 
 const { fetchLanguages, fetchTranslations } = vi.hoisted(() => ({
@@ -115,27 +114,27 @@ describe('the saved languages', () => {
 });
 
 describe('t()', () => {
-  it('prefers the text of jw.org', async() => {
-    fetchTranslations.mockResolvedValue({ btnPlay: 'FROM_API' });
+  it('has the text of jw.org, unless we have our own', async() => {
+    fetchTranslations.mockResolvedValue({ btnPlay: 'FROM_API', lnkHelpView: 'FROM_API' });
     await visit('/nl');
     const store = useLanguageStore();
 
     // Not English for a moment while the Dutch text is on its way
     expect(store.t('btnPlay')).toBe('');
     await vi.waitFor(() => expect(store.t('btnPlay')).toBe('FROM_API'));
+    expect(store.t('lnkHelpView')).toBe('Handleiding');
   });
 
   it('has our own text at once', async() => {
     await visit('/nl');
-    expect(useLanguageStore().t('retry')).toBe(uiStrings.nl!.retry);
+    expect(useLanguageStore().t('retry')).toBe(locales.nl!.retry);
   });
 
-  it('falls back to English, and then to the key', async() => {
+  it('falls back to English', async() => {
     fetchTranslations.mockRejectedValue(new Error('offline'));
     await visit('/nl');
     const store = useLanguageStore();
 
-    await vi.waitFor(() => expect(store.t('btnPlay')).toBe(uiStrings.en!.btnPlay));
-    expect(store.t('no-such-key')).toBe('no-such-key');
+    await vi.waitFor(() => expect(store.t('btnPlay')).toBe(locales.en.btnPlay));
   });
 });
