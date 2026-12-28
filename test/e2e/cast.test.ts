@@ -2,7 +2,7 @@ import type { Tv } from './tv';
 import type { Page } from 'playwright-core';
 import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { browserSetup, resolveNames, SITE_LOCALE, startPlayback, VIDEO_LANK, waitForData } from './helpers';
+import { browserSetup, pickLanguage, resolveNames, SITE_LOCALE, startPlayback, VIDEO_LANK, waitForData } from './helpers';
 import { installTv } from './tv';
 
 /**
@@ -183,10 +183,10 @@ describe('casting', async() => {
   it('switches the subtitles off and on', async() => {
     await button('btnDisableSubtitles').click();
     await button('btnEnableSubtitles').waitFor();
-    await expect.poll(async() => (await tv()).media!.activeTrackIds).toEqual([]);
+    expect((await tv()).media!.activeTrackIds).toEqual([]);
     await button('btnEnableSubtitles').click();
     await button('btnDisableSubtitles').waitFor();
-    await expect.poll(async() => (await tv()).media!.activeTrackIds).toEqual([1]);
+    expect((await tv()).media!.activeTrackIds).toEqual([1]);
   });
 
   it('finds a video again that plays on after the page was closed', async() => {
@@ -245,7 +245,8 @@ describe('casting', async() => {
     await expect.poll(() => valueOf('lblProgressBar'), { timeout: 5000 }).toBeGreaterThan(before + 1);
   });
 
-  it('leaves a video that plays here alone until it is paused, and then plays it', async() => {
+  /** A TV that plays nothing connects by itself while the video plays here */
+  async function connectWhilePlaying() {
     await page.evaluate(() => {
       (window as unknown as { tv: Tv }).tv.drop();
       localStorage.setItem('tv', JSON.stringify({ ...JSON.parse(localStorage.getItem('tv')!), media: undefined }));
@@ -255,6 +256,20 @@ describe('casting', async() => {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await bar().waitFor();
     expect(await plays()).toBe(1);
+  }
+
+  it('gives a video that plays here to the TV when it gets another audio language', async() => {
+    const errors: string[] = [];
+    page.on('console', message => message.type() === 'error' && errors.push(message.text()));
+    await connectWhilePlaying();
+    await pickLanguage(page, names.btnSearchFilterAudio!, 'Nederlands');
+    await page.locator('.player-overlay').getByRole('button').waitFor();
+    expect(await plays()).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  it('leaves a video that plays here alone until it is paused, and then plays it', async() => {
+    await connectWhilePlaying();
 
     // Plyr pauses for this
     const seekBar = (await page.locator('.plyr [data-plyr="seek"]').boundingBox())!;

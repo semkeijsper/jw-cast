@@ -330,17 +330,6 @@ describe('the controls', () => {
     vi.useRealTimers();
   });
 
-  it('switch the subtitles before the TV confirms it, and back when it fails', () => {
-    let fail = (_error: string) => {};
-    Object.assign(sdk.media!, { editTracksInfo: (_: Media, _onSuccess: () => void, onError: typeof fail) => {
-      fail = onError;
-    } });
-    tv.toggleCaptions();
-    expect(playback().cast!.captions).toBe(false);
-    fail('timeout');
-    expect(playback().cast!.captions).toBe(true);
-  });
-
   it('switch the subtitles, and know when there are none', () => {
     tv.toggleCaptions();
     expect(playback().cast!.captions).toBe(false);

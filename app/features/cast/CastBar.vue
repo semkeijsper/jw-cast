@@ -6,7 +6,7 @@
       class="cast-bar px-4 py-2"
       :class="{ 'cast-bar-desktop': mdAndUp }"
       elevation="5"
-      @touchcancel="onTouchCancel"
+      @touchcancel="endTouch"
     >
       <div class="d-flex align-center">
         <v-progress-circular
@@ -161,10 +161,6 @@ function seek(seconds: number) {
 function onDragEnd(seconds: number) {
   dragging.value = false;
   seek(seconds);
-}
-// When the phone takes a touch over, Vuetify sees no end and takes every later swipe for the drag
-function onTouchCancel(event: TouchEvent) {
-  event.target?.dispatchEvent(new TouchEvent('touchend', { changedTouches: [...event.changedTouches] }));
 }
 // The slider can go away during a drag, and then never reports the end of it
 watch(() => !cast.value || cast.value.loading, () => {

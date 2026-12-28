@@ -29,7 +29,7 @@
 html {
   font-family: 'Roboto', sans-serif;
   /* So that what gets the focus does not end up under one of the bars */
-  scroll-padding: 72px 0 var(--cast-bar, 0);
+  scroll-padding: 72px 0 calc(var(--cast-bar, 0px) + 16px);
 }
 
 /* CastBar sets its height */

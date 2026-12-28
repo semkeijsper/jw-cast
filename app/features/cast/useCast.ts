@@ -136,7 +136,7 @@ function configure() {
     autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
   });
   // While a command is unanswered the SDK's player shows nothing new, by default for 10 minutes
-  Object.assign(chrome.cast.media.timeout, { load: 30_000, play: 5000, pause: 5000, seek: 5000, editTracksInfo: 5000 });
+  Object.assign(chrome.cast.media.timeout, { load: 30_000, play: 5000, pause: 5000, seek: 5000 });
   createPlayer();
   context.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, onSessionState);
   isAvailable.value = true;
@@ -293,18 +293,12 @@ function toggleCaptions() {
   if (!media) {
     return;
   }
-  const show = (trackIds: number[] | null) => {
+  const trackIds = media.activeTrackIds?.length ? [] : [SUBTITLE_TRACK_ID];
+  media.editTracksInfo(new chrome.cast.media.EditTracksInfoRequest(trackIds), () => {
+    // A TV may leave an empty list out of its answer
     media.activeTrackIds = trackIds;
     sync();
-  };
-  const before = media.activeTrackIds ?? null;
-  const after = before?.length ? [] : [SUBTITLE_TRACK_ID];
-  show(after);
-  // Again after the answer, because a TV may leave an empty list out of it
-  media.editTracksInfo(new chrome.cast.media.EditTracksInfoRequest(after), () => show(after), error => {
-    show(before);
-    reportCastError('switching subtitles failed', error);
-  });
+  }, error => reportCastError('switching subtitles failed', error));
 }
 
 function stopCasting() {

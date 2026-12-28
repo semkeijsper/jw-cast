@@ -1,5 +1,5 @@
 <template>
-  <div class="video-player" :class="{ 'video-player--fullscreen': fullscreen }">
+  <div class="video-player" :class="{ 'video-player--fullscreen': fullscreen }" @touchcancel="endTouch">
     <video
       ref="video"
       controls
@@ -180,14 +180,18 @@ watch(() => props.subtitleUrl, selectSubtitles, { flush: 'post' });
 
 onBeforeUnmount(() => {
   playing.value = false;
-  if (player!.pip) {
-    player!.pip = false;
+  // Not there yet when the TV takes over from a player that another audio language just replaced
+  if (!player) {
+    return;
+  }
+  if (player.pip) {
+    player.pip = false;
   }
   if (fullscreen.value) {
-    player!.fullscreen.exit();
+    player.fullscreen.exit();
     fullscreen.value = false;
   }
-  player!.destroy();
+  player.destroy();
   player = undefined;
 });
 
