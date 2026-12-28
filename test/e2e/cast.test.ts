@@ -138,6 +138,7 @@ describe('casting', async() => {
 
   it('finds a video again that plays on after the page was closed', async() => {
     await button('btnPlay').click();
+    await expect.poll(async() => (await tv()).media!.playerState).toBe('PLAYING');
     await page.goto('about:blank');
     await open();
     await slider('lblProgressBar').waitFor();
@@ -150,7 +151,7 @@ describe('casting', async() => {
 
   it('keeps going after a command that was never answered', async() => {
     await setTv({ delay: 1000 });
-    await bar().getByRole('button', { name: '+10 s' }).click();
+    await button('btnPause').click();
     // The TV is gone before it answers
     await page.evaluate(() => (window as unknown as { tv: Tv }).tv.lose());
     await bar().waitFor({ state: 'detached' });
