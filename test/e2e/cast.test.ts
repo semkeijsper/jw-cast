@@ -258,13 +258,14 @@ describe('casting', async() => {
     expect(await plays()).toBe(1);
   }
 
-  it('gives a video that plays here to the TV when it gets another audio language', async() => {
+  it('plays a video on here in another audio language, while a TV is connected', async() => {
     const errors: string[] = [];
     page.on('console', message => message.type() === 'error' && errors.push(message.text()));
     await connectWhilePlaying();
     await pickLanguage(page, names.btnSearchFilterAudio!, 'Nederlands');
-    await page.locator('.player-overlay').getByRole('button').waitFor();
-    expect(await plays()).toBe(0);
+    await page.waitForSelector('.plyr track[kind="captions"][srclang="nl"]', { state: 'attached' });
+    await page.waitForFunction(() => document.querySelector<HTMLVideoElement>('.plyr video')!.currentTime > 0);
+    expect(await plays()).toBe(1);
     expect(errors).toEqual([]);
   });
 
@@ -272,8 +273,8 @@ describe('casting', async() => {
     await connectWhilePlaying();
 
     // Plyr pauses for this
-    const seekBar = (await page.locator('.plyr [data-plyr="seek"]').boundingBox())!;
-    await page.mouse.move(seekBar.x + seekBar.width / 2, seekBar.y + seekBar.height / 2);
+    await page.locator('.plyr').hover();
+    await page.locator('.plyr [data-plyr="seek"]').hover();
     await page.mouse.down();
     await page.waitForTimeout(300);
     await page.mouse.up();

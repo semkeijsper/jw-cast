@@ -90,8 +90,6 @@ const { smAndDown, width, height } = useDisplay();
 const video = useTemplateRef('video');
 const controls = shallowRef<HTMLElement | null>(null);
 let player: Plyr & PlyrState | undefined;
-// The player of the last audio language still plays when this one replaces it
-const autoplay = playing.value;
 // Plyr takes its container once, so a tablet that is turned keeps what it has
 const withTranscript = !smAndDown.value;
 
@@ -150,7 +148,6 @@ onMounted(() => {
       ...(withTranscript ? ['volume'] : []),
       'captions', 'settings', 'pip', 'airplay', 'fullscreen',
     ],
-    autoplay,
     quality: { default: 1080, options: [1080, 720, 480, 360, 240] },
     captions: { active: true, update: true },
     // Plyr has English for a text that is not in yet
@@ -177,13 +174,18 @@ onMounted(() => {
   });
   controls.value = player.elements.controls;
   selectSubtitles();
+  // The player of another audio language played when this one replaced it
+  if (playing.value) {
+    video.value!.play().catch(() => {
+      playing.value = false;
+    });
+  }
 });
 
 watch(() => props.subtitleUrl, selectSubtitles, { flush: 'post' });
 
 onBeforeUnmount(() => {
-  playing.value = false;
-  // Not there yet when the TV takes over from a player that another audio language just replaced
+  // Not there yet when it is taken away at once
   if (!player) {
     return;
   }

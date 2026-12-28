@@ -162,7 +162,17 @@ describe('video player', async() => {
     expect(after.currentTime).toBeGreaterThan(before.currentTime - 1);
     expect(after.currentTime).toBeLessThan(before.currentTime + 5);
     expect(after.captionsActive).toBe(false);
-    await page.waitForFunction(() => !document.querySelector<HTMLVideoElement>('.plyr video')!.paused);
+    const playsOn = () => page.waitForFunction(() => !document.querySelector<HTMLVideoElement>('.plyr video')!.paused);
+    await playsOn();
+
+    // Changed again before the first one has loaded
+    await page.route('**/*.mp4', route => setTimeout(() => route.continue(), 1500));
+    await pickLanguage(page, names.btnSearchFilterAudio!, labels.es!);
+    await page.waitForSelector('.plyr track[kind="captions"][srclang="es"]', { state: 'attached' });
+    expect(await page.evaluate(() => document.querySelector<HTMLVideoElement>('.plyr video')!.readyState)).toBe(0);
+    await switchAudio(SITE_LOCALE);
+    await page.unroute('**/*.mp4');
+    await playsOn();
 
     await clickPlyrControl(page, CAPTIONS_BUTTON);
     await page.evaluate(() => document.querySelector<HTMLVideoElement>('.plyr video')!.pause());
@@ -323,7 +333,17 @@ describe('video player', async() => {
     await page.waitForSelector('.plyr video');
     expect(await bottom('.plyr video')).toBeLessThanOrEqual(390);
 
+    // The bar takes from the height of the dialog
+    await castTo(10);
+    await page.locator('.cast-bar').waitFor();
+    await page.waitForFunction(() => {
+      const [frame, bar] = ['.player-frame', '.cast-bar'].map(name => document.querySelector(name)!.getBoundingClientRect());
+      return frame!.bottom <= bar!.top;
+    });
+
     await page.setViewportSize({ width: 1366, height: 650 });
+    await castTo(null);
+    await page.waitForSelector('.plyr video');
     expect(await bottom('.v-dialog .v-card-actions')).toBeLessThanOrEqual(650);
     expect((await page.locator('.plyr video').boundingBox())!.height).toBeGreaterThan(350);
   });

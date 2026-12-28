@@ -210,6 +210,12 @@ const cast = computed(() => (playback.cast?.videoKey === lank.value ? playback.c
 // A TV that connects while a video plays here (a rejoin, a cast from another
 // tab) does not take that video away, until it is paused
 const playing = ref(false);
+// Afterwards, because another audio language is another player, which plays on
+watch(player, () => {
+  if (!player.value) {
+    playing.value = false;
+  }
+}, { flush: 'post' });
 const onTv = computed(() => !!cast.value || (isConnected.value && !playing.value));
 watch(lank, () => {
   playback.position = 0;
@@ -246,26 +252,24 @@ function onSeek(seconds: number) {
 .dialog-title {
   user-select: none;
 }
-/* In a low window the video is smaller, so that the fields below it stay in sight */
+/* In a low window the video is smaller, so that it is whole under the title */
 .player-row {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  flex-shrink: 0;
+}
+.player-row:not(.plyr--fullscreen-fallback) {
+  max-height: calc(100% - 48px);
+}
+/* And where there is room for both, the fields below it stay in sight */
+.v-dialog:not(.v-dialog--fullscreen) .player-row {
+  flex-shrink: 1;
+  min-height: min(280px, 100vh - 96px - var(--cast-bar, 0px));
 }
 .player-frame {
   flex: 0 1 auto;
   min-height: 0;
   background: #000;
-}
-/* There it would be too small, so the fields scroll and the video fits under the title */
-@media (max-height: 500px) {
-  .player-row {
-    flex-shrink: 0;
-    max-height: calc(100vh - 96px);
-  }
-  .v-dialog--fullscreen .player-row {
-    max-height: calc(100vh - 48px);
-  }
 }
 .player-overlay {
   height: 100%;
