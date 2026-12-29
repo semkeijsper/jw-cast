@@ -1,6 +1,7 @@
 /**
  * Opens and closes the dialog for the video in the URL. `home` is the address
- * of the catalog, for a visit that started at the video.
+ * of the catalog, for a visit that started at the video. Give the dialog
+ * `:close-on-back="false"`, or Vuetify cancels the Back that closes it.
  */
 export function useOpenVideo(home: () => string, isMissing: () => boolean) {
   const route = useRoute();

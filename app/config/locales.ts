@@ -1,6 +1,10 @@
 // nuxt.config loads this file too, so it cannot import from `~`
 
-/** The texts of jw.org that the app uses, in English: for when they cannot be loaded */
+/**
+ * The texts of jw.org that the app uses, in English: for when they cannot be loaded.
+ * Its `hdg…` and `ttl…` keys are headings of its own pages, which can mean
+ * something else in another language, so check all languages before using one
+ */
 const jwTexts = {
   MsgNoContent: 'This content is not available in the selected language.',
   btnClose: 'Close',
@@ -62,7 +66,11 @@ interface Locale extends OwnTexts, Partial<typeof jwTexts> {
   name: string;
 }
 
-/** The languages the site is translated into. Each gets a page of its own for search engines */
+/**
+ * The languages the site is translated into. Each gets a page of its own for
+ * search engines. Together they cover about 96% of the visitors; the largest one
+ * missing is Hebrew, which needs a right-to-left layout
+ */
 export const locales: { [locale: string]: Locale; en: Locale & typeof jwTexts } = {
   nl: {
     code: 'O',

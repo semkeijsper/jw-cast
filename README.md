@@ -1,6 +1,6 @@
 # JW Cast
 
-Watch the videos of [jw.org](https://www.jw.org) with the sound in one language and the subtitles in another. Play them in the browser, send them to a TV with a Chromecast, or download the video and its subtitles.
+Watch the videos of [jw.org](https://www.jw.org) with the sound in one language and the subtitles in another. Play them in the browser, on a Chromecast or in the browser of a TV, or download the video and its subtitles.
 
 - Live: https://jwcast.semdev.nl
 - Staging: https://semkeijsper.github.io/jw-cast-staging/
@@ -26,4 +26,7 @@ pnpm test:e2e   # plays a video in Microsoft Edge, needs internet
 
 Set `E2E_BROWSER_CHANNEL=chrome` to run the last one in Chrome.
 
-How the code is organised, how staging is deployed and what to leave alone is in [CLAUDE.md](CLAUDE.md). The decisions behind it are in [docs/decisions](docs/decisions).
+- [CLAUDE.md](CLAUDE.md): how the code is organised and the rules for changing it
+- [docs/deployment.md](docs/deployment.md): staging, and replacing the live site
+- [docs/chromecast.md](docs/chromecast.md) and [docs/tv.md](docs/tv.md): what casting and TVs demand
+- [docs/decisions](docs/decisions): the choices and their reasons
