@@ -1,13 +1,17 @@
 export interface CastPlayback {
   videoKey: string;
   title: string;
+  url: string;
+  // The label of the file, such as 720p
+  quality: string;
+  subtitleUrl: string | null;
   // Until the TV reports what it was asked to load
   loading: boolean;
   position: number;
   duration: number;
   paused: boolean;
-  // null when the video was cast without subtitles
-  captions: boolean | null;
+  // Whether the subtitles are switched on, also while a video has none
+  captions: boolean;
 }
 
 export const usePlaybackStore = defineStore('playback', () => {

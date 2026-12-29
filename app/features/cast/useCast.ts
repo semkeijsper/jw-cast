@@ -1,5 +1,9 @@
 /// <reference types="chromecast-caf-sender" />
-import type { Video } from '~/common/types';
+import type { MediaFile, Video } from '~/common/types';
+import type { CastPlayback } from '~/features/cast/playback';
+
+/** What a TV hands back of what it was asked to play */
+type CustomData = Partial<Pick<CastPlayback, 'videoKey' | 'quality' | 'captions'>>;
 
 /**
  * Google's Cast SDK on the Default Media Receiver. The TV is the source of truth:
@@ -47,16 +51,21 @@ function sync(session = context.getCurrentSession()) {
     return;
   }
   const media = session?.getMediaSession();
+  const { videoKey = '', quality = '', captions = true } = (media?.media?.customData ?? {}) as CustomData;
+  const track = media?.media?.tracks?.[0];
   // `remotePlayer` has what we asked for before the TV confirms it, `media` has not
   playback.cast = media
     ? {
-      videoKey: (media.media?.customData as { videoKey?: string } | null)?.videoKey ?? '',
+      videoKey,
       title: media.media?.metadata?.title ?? '',
+      url: media.media?.contentId ?? '',
+      quality,
+      subtitleUrl: track?.trackContentId ?? null,
       loading: false,
       position: remotePlayer.currentTime,
       duration: remotePlayer.duration,
       paused: remotePlayer.isPaused,
-      captions: media.media?.tracks?.length ? !!media.activeTrackIds?.length : null,
+      captions: track ? !!media.activeTrackIds?.length : captions,
     }
     : null;
 }
@@ -177,7 +186,7 @@ function requestSession() {
   });
 }
 
-function buildLoadRequest(videoUrl: string, video: Video, subtitleUrl: string | null, currentTime: number) {
+function buildLoadRequest({ videoKey, title, url, quality, subtitleUrl, position, paused, captions }: CastPlayback) {
   const { media } = chrome.cast;
 
   // Without a style some devices show subtitles in a monospaced font
@@ -189,12 +198,12 @@ function buildLoadRequest(videoUrl: string, video: Video, subtitleUrl: string | 
     edgeType: media.TextTrackEdgeType.OUTLINE,
     edgeColor: '#000000FF',
   });
-  const mediaInfo = Object.assign(new media.MediaInfo(videoUrl, 'video/mp4'), {
-    metadata: Object.assign(new media.GenericMediaMetadata(), { title: video.title }),
-    customData: { videoKey: video.languageAgnosticNaturalKey },
+  const mediaInfo = Object.assign(new media.MediaInfo(url, 'video/mp4'), {
+    metadata: Object.assign(new media.GenericMediaMetadata(), { title }),
+    customData: { videoKey, quality, captions } satisfies CustomData,
     textTrackStyle,
   });
-  const request = Object.assign(new media.LoadRequest(mediaInfo), { currentTime });
+  const request = Object.assign(new media.LoadRequest(mediaInfo), { currentTime: position, autoplay: !paused });
   if (subtitleUrl) {
     mediaInfo.tracks = [Object.assign(new media.Track(SUBTITLE_TRACK_ID, media.TrackType.TEXT), {
       trackContentId: subtitleUrl,
@@ -202,20 +211,33 @@ function buildLoadRequest(videoUrl: string, video: Video, subtitleUrl: string | 
       subtype: media.TextTrackType.SUBTITLES,
       name: 'Subtitles',
     })];
-    request.activeTrackIds = [SUBTITLE_TRACK_ID];
+    request.activeTrackIds = captions ? [SUBTITLE_TRACK_ID] : [];
   }
   return request;
 }
 
-async function load(session: cast.framework.CastSession, videoUrl: string, video: Video, subtitleUrl: string | null) {
+async function load(session: cast.framework.CastSession, file: MediaFile, video: Video, subtitleUrl: string | null) {
   const playback = usePlaybackStore();
   const id = ++loadId;
   const videoKey = video.languageAgnosticNaturalKey;
-  // Another quality of the video on the TV goes on from there
-  const position = playback.cast?.videoKey === videoKey ? playback.cast.position : playback.position;
-  playback.cast = { videoKey, title: video.title, loading: true, position, duration: 0, paused: false, captions: null };
+  // Another quality or language of the video on the TV goes on as it is there
+  const { position, paused, captions } = playback.cast?.videoKey === videoKey
+    ? playback.cast
+    : { position: playback.position, paused: false, captions: true };
+  playback.cast = {
+    videoKey,
+    title: video.title,
+    url: file.progressiveDownloadURL,
+    quality: file.label,
+    subtitleUrl,
+    loading: true,
+    position,
+    duration: 0,
+    paused,
+    captions,
+  };
   try {
-    await session.loadMedia(buildLoadRequest(videoUrl, video, subtitleUrl, position));
+    await session.loadMedia(buildLoadRequest(playback.cast));
     castLog('media loaded');
   }
   catch (error) {
@@ -236,7 +258,7 @@ async function load(session: cast.framework.CastSession, videoUrl: string, video
   }
 }
 
-async function castMedia(videoUrl: string, video: Video, subtitleUrl: string | null) {
+async function castMedia(file: MediaFile, video: Video, subtitleUrl: string | null) {
   // A double tap in the menu: the SDK refuses a second request
   if (isAwaitingDevice.value) {
     return;
@@ -246,7 +268,7 @@ async function castMedia(videoUrl: string, video: Video, subtitleUrl: string | n
   try {
     // The local player plays on until there is a session, so a dismissed picker changes nothing
     const session = context.getCurrentSession() ?? await requestSession();
-    await load(session, videoUrl, video, subtitleUrl);
+    await load(session, file, video, subtitleUrl);
   }
   catch (error) {
     if (error !== 'cancel') {
