@@ -171,7 +171,7 @@ describe('the address', async() => {
     await page.keyboard.press('Escape');
     await closed();
     expect(path()).toBe(`/${SITE_LOCALE}`);
-    expect(await card().isVisible()).toBe(true);
+    await card().waitFor();
   });
 
   it('opens a video in English when the site language lacks it', async() => {

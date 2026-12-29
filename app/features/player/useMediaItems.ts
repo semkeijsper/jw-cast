@@ -91,7 +91,7 @@ export function useMediaItems() {
     missingSubtitles: computed(() => {
       const isReplaced = subtitleLanguage.value && subtitleLanguage.value.locale !== languageStore.preferredSubtitles;
       const hasNone = subtitles.video.value && !subtitles.isLoading.value && !subtitleUrlOf(subtitles.video.value)
-        && !subtitleLanguage.value?.isSignLanguage;
+        && !(subtitleLanguage.value?.isSignLanguage && subtitleLanguage.value === audioLanguage.value);
       return isReplaced || hasNone ? languageStore.findLanguage(languageStore.preferredSubtitles) : undefined;
     }),
     subtitleUrl: computed(() => subtitleUrlOf(subtitles.video.value)),

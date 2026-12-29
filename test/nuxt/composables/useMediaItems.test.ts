@@ -124,7 +124,7 @@ describe('useMediaItems', () => {
     expect(named).toEqual([undefined]);
   });
 
-  it('does not miss the subtitles of a sign language, which never has them', async() => {
+  it('misses the subtitles of a sign language only with other audio, because it never has them', async() => {
     setCookie('jw_videoLanguage', '');
     setCookie('jw_subtitleLanguage', '');
     fetchVideo.mockImplementation(async(code, lank) =>
@@ -134,6 +134,9 @@ describe('useMediaItems', () => {
     await vi.waitFor(() => expect(items.subtitleLoading.value).toBe(false));
     expect(items.subtitleLanguage.value?.locale).toBe('dse');
     expect(items.missingSubtitles.value).toBeUndefined();
+
+    useLanguageStore().videoLanguage = 'en';
+    expect(items.missingSubtitles.value?.locale).toBe('dse');
   });
 
   it('takes the site language for audio that the video lacks', async() => {
