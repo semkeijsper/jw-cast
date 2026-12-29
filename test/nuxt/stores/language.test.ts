@@ -12,6 +12,13 @@ const { fetchLanguages, fetchTranslations } = vi.hoisted(() => ({
 vi.mock('~/common/api', () => ({ fetchLanguages, fetchTranslations }));
 
 const swahili: Language = { code: 'SW', locale: 'sw', vernacular: 'Kiswahili', name: 'Swahili' };
+const signLanguage: Language = {
+  code: 'ASL',
+  locale: 'ase',
+  vernacular: 'American Sign Language',
+  name: 'American Sign Language',
+  isSignLanguage: true,
+};
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -110,6 +117,19 @@ describe('the saved languages', () => {
     store.subtitleLanguage = 'fr';
     await vi.waitFor(() => expect(document.cookie).toContain('jw_subtitleLanguage=fr'));
     expect(document.cookie).not.toMatch(/jw_videoLanguage=\w/);
+  });
+
+  it('start with English audio, or with the signed videos on the page of a sign language', async() => {
+    fetchLanguages.mockResolvedValue([signLanguage, ...supportedLanguages]);
+    await visit('/nl');
+    const store = useLanguageStore();
+    expect(store.preferredAudio).toBe('en');
+
+    await visit('/ase');
+    await vi.waitFor(() => expect(store.siteCode).toBe('ASL'));
+    expect(store.preferredAudio).toBe('ase');
+    store.videoLanguage = 'es';
+    expect(store.preferredAudio).toBe('es');
   });
 });
 

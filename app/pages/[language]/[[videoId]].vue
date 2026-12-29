@@ -17,7 +17,8 @@
       </v-col>
     </v-row>
 
-    <v-divider />
+    <v-progress-linear v-if="isLoading" class="loading" color="primary" indeterminate />
+    <v-divider v-else />
 
     <LoadFailed v-if="failed" class="mt-6" @retry="retry" />
     <p v-else-if="isEmpty" class="mt-6">{{ languageStore.t('MsgNoContent') }}</p>
@@ -42,5 +43,12 @@ definePageMeta({ key: 'catalog' });
 const languageStore = useLanguageStore();
 const router = useRouter();
 
-const { categories, isEmpty, failed, retry } = useCatalog();
+const { categories, isLoading, isEmpty, failed, retry } = useCatalog();
 </script>
+
+<style scoped>
+/* As high as the line that it replaces, so that nothing moves */
+.loading {
+  margin-bottom: -3px;
+}
+</style>

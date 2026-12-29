@@ -57,7 +57,8 @@ export const useLanguageStore = defineStore('language', () => {
   triggerRef(videoLanguage);
   triggerRef(subtitleLanguage);
   triggerRef(tvSubtitlesOff);
-  const preferredAudio = computed(() => videoLanguage.value ?? 'en');
+  const preferredAudio = computed(() =>
+    videoLanguage.value ?? (findLanguage(siteLanguage.value)?.isSignLanguage ? siteLanguage.value : 'en'));
   const preferredSubtitles = computed(() => subtitleLanguage.value ?? siteLanguage.value);
 
   function findLanguage(locale: string) {

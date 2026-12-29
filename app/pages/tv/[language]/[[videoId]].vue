@@ -12,6 +12,11 @@
     </div>
 
     <TvHome v-model:row="row" :categories="categories" />
+
+    <div v-if="isLoading" class="tv-loading d-flex align-center justify-center">
+      <v-progress-circular indeterminate size="72" />
+    </div>
+
     <TvPlayer :next="next" @closed="onClosed" />
   </div>
 </template>
@@ -32,6 +37,7 @@ const categories = computed(() =>
   (resume.value === undefined ? [] : [resume.value, ...catalog.value].filter(category => !!category)));
 
 const failed = computed(() => main.failed.value || more.failed.value);
+const isLoading = computed(() => main.isLoading.value || (resume.value === undefined && !failed.value));
 function retry() {
   main.retry();
   more.retry();
@@ -144,5 +150,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
   left: 4vw;
   z-index: 1;
   background: rgb(var(--v-theme-background));
+}
+.tv-loading {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
 }
 </style>
