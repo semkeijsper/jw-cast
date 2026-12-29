@@ -74,7 +74,7 @@ const inSight = (element: HTMLElement) => element.offsetWidth > 0 && element.tab
  * whether the key is dealt with. An open list and a text field have a use for
  * some keys themselves.
  */
-export function moveFocus(event: Pick<KeyboardEvent, 'key' | 'target'>, scope: Element): boolean {
+export function moveFocus(event: KeyboardEvent, scope: Element): boolean {
   const from = event.target as HTMLElement;
   const sideways = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
   if (

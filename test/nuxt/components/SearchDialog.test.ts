@@ -130,6 +130,23 @@ describe('searching', () => {
     expect(sortMenu().exists()).toBe(false);
   });
 
+  it('gives the first result the focus after Enter on a TV, however late it comes', async() => {
+    await wrapper.setProps({ tv: true });
+    let answer!: (page: SearchPage) => void;
+    fetchSearch.mockReturnValue(new Promise(resolve => {
+      answer = resolve;
+    }));
+    type('song');
+    await flushPromises();
+    await wrapper.findComponent({ name: 'VTextField' }).find('input').trigger('keydown', { key: 'Enter' });
+    // Without the wait for more typing
+    await vi.waitFor(() => expect(fetchSearch).toHaveBeenCalledOnce(), 200);
+    expect(document.activeElement!.matches('.v-infinite-scroll')).toBe(true);
+    answer(page('song', 0, 2));
+    await wait(() => expect(document.activeElement!.textContent).toBe('song 0'));
+    expect(sortMenu().exists()).toBe(false);
+  });
+
   it('shows the messages of jw.org as text when nothing is found', async() => {
     fetchSearch.mockResolvedValue({
       ...nothing,

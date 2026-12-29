@@ -196,6 +196,7 @@ function save() {
 
 function onRetry() {
   broken.value = false;
+  wanted = true;
   retry();
 }
 function onLoaded() {
@@ -262,7 +263,6 @@ function playNext() {
 function restart() {
   if (failed.value || broken.value) {
     playback.position = 0;
-    wanted = true;
     onRetry();
   }
   else {
@@ -270,8 +270,8 @@ function restart() {
     play();
   }
 }
-// Until there is a video, what it will do
-const paused = () => failed.value || broken.value || (media.value?.paused ?? !wanted);
+// A video that still loads says that it is paused
+const paused = () => (media.value?.readyState ? media.value.paused : !wanted);
 function togglePlay() {
   if (failed.value || broken.value) {
     onRetry();
@@ -289,6 +289,9 @@ function togglePlay() {
 // moment for each jump
 const position = computed(() => target.value ?? playback.position);
 function seekTo(seconds: number, delay = 0) {
+  if (!duration.value) {
+    return;
+  }
   target.value = Math.min(Math.max(seconds, 0), Math.max(duration.value - 1, 0));
   clearTimeout(jump);
   jump = setTimeout(() => {
@@ -416,7 +419,10 @@ function onKeydown(event: KeyboardEvent) {
     close();
   }
   else if (finished.value) {
-    if (!moveFocus(event, screen.value!)) {
+    if (asked === 'play' || asked === 'toggle') {
+      playNext();
+    }
+    else if (!moveFocus(event, screen.value!)) {
       return;
     }
   }
@@ -424,7 +430,7 @@ function onKeydown(event: KeyboardEvent) {
     seekByKey(event, asked === 'rewind');
   }
   else if (asked) {
-    if (asked === 'toggle' || (asked === 'play') === paused()) {
+    if (asked === 'toggle' || (asked === 'play') === (paused() || failed.value || broken.value)) {
       togglePlay();
     }
   }

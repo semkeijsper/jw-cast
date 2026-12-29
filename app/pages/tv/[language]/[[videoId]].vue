@@ -2,7 +2,7 @@
   <div class="tv-page">
     <div class="tv-bar">
       <span class="tv-bar__name">JW Cast</span>
-      <SearchDialog />
+      <SearchDialog tv />
       <TvSettings />
     </div>
 
@@ -88,10 +88,9 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
   const scope = dialog ?? document.querySelector('.tv-page')!;
-  const { key, target } = event;
-  // The keyboard of a TV covers the results for as long as the field has the focus
-  const typed = key === 'Enter' && !!dialog?.matches('.search') && (target as HTMLElement).matches('input');
-  if (!dialog?.matches('.tv-player') && moveFocus({ key: typed ? 'ArrowDown' : key, target }, scope)) {
+  // A held OK would also press what gets the focus next
+  const isHeld = event.repeat && event.key === 'Enter';
+  if (!dialog?.matches('.tv-player') && (isHeld || moveFocus(event, scope))) {
     event.preventDefault();
     event.stopPropagation();
   }
@@ -113,10 +112,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
 .tv--samsung .search,
 .tv--samsung .search * {
   cursor: auto !important;
-}
-/* It holds a text field, so the keyboard of a TV would open on the way to the results */
-.tv .search .v-select {
-  display: none;
 }
 .tv ::-webkit-scrollbar {
   display: none;

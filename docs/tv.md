@@ -22,7 +22,7 @@ To find a fault on a TV, open the site with `?compat`. A box shows the browser v
 - Back is a key of its own on a TV, 461 on an LG and 10009 on a Samsung. The page turns it into Escape for what is open, because Vuetify knows only that one. A browser may also go back in the history instead, for which there is `useBackDialog`.
 - Back closes the menu first, and then the video. A browser may also only end the full screen, which then closes the menu or the video.
 - The buttons for a video (play, pause, stop, rewind, forward) have only a `keyCode`, the same on LG and Samsung: `mediaKey`.
-- A text field with the focus opens the keyboard of an LG, which then takes every key. So Enter in the search goes to the results, and the sort menu, which has a text field inside, is hidden.
+- A text field with the focus opens the keyboard of an LG, which then takes every key. So Enter in the search goes to the results, and there is no sort menu, because that has a text field inside.
 - Samsung's browser gives a page no keys but moves a pointer, which `useSamsungRemote` turns back into keys. It leaves the pointer alone in the search dialog, for the keyboard of the TV, and shows it at the edge of the screen, from where it has to be steered back.
 
 ## Styles

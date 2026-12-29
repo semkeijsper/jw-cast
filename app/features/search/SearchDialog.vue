@@ -31,6 +31,7 @@
           :placeholder="languageStore.t('searchPlaceholder')"
           :prepend-inner-icon="mdiMagnify"
           single-line
+          @keydown.enter="onEnter"
         />
 
         <template #append>
@@ -44,7 +45,9 @@
       >
         <span class="text-body-medium text-medium-emphasis">{{ count }}</span>
 
+        <!-- It has a text field inside, which opens the keyboard of a TV on the way to the results -->
         <v-select
+          v-if="!tv"
           v-model="sort"
           class="flex-grow-0"
           item-title="label"
@@ -61,6 +64,7 @@
         <!-- The key starts the list over, at the top -->
         <v-infinite-scroll
           :key="`${sort} ${query}`"
+          ref="list"
           class="flex-grow-1 pa-4"
           color="primary"
           tabindex="0"
@@ -95,6 +99,8 @@
 import type { SearchPage } from '~/features/search/types';
 import { mdiClose, mdiMagnify, mdiSort } from '@mdi/js';
 
+const { tv } = defineProps<{ tv?: boolean }>();
+
 const languageStore = useLanguageStore();
 const router = useRouter();
 const { smAndDown, xs } = useDisplay();
@@ -128,6 +134,24 @@ const results = computed(() => {
   const videos = pages.value.flatMap(page => page.results).filter(r => r.subtype !== 'videoCategory');
   return [...new Map(videos.map(video => [video.lank, video])).values()];
 });
+
+// The keyboard of a TV covers the results for as long as the field has the
+// focus, so the list takes it until there is a first result
+const list = useTemplateRef('list');
+async function onEnter() {
+  query.value = text.value?.trim() ?? '';
+  await nextTick();
+  if (tv && list.value) {
+    list.value.$el.focus();
+    focusFirst();
+  }
+}
+function focusFirst() {
+  if (tv && list.value && document.activeElement === list.value.$el) {
+    list.value.$el.querySelector('.video-card')?.focus();
+  }
+}
+watch(results, focusFirst, { flush: 'post' });
 
 const count = computed(() => results.value.length > 0
   ? languageStore.t('searchResultsCountText')

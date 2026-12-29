@@ -154,18 +154,18 @@ describe('TV mode', async() => {
     expect(path()).toBe(`/tv/${SITE_LOCALE}`);
   });
 
-  it('goes from the search field straight to a result, with Down and with Enter', async() => {
+  it('goes from the search field straight to a result, with Enter and with Down', async() => {
     const inResults = () => page.evaluate(() => document.activeElement!.matches('.search .video-card'));
     await page.locator('.tv-bar button').first().focus();
     await press('Enter');
     await page.waitForFunction(() => document.activeElement!.matches('.search input'));
     await page.keyboard.type('video');
-    await page.locator('.search .video-card').first().waitFor();
-    await press('ArrowDown');
-    await expect.poll(inResults).toBe(true);
+    // Before there are results
+    await press('Enter');
+    await expect.poll(inResults, { timeout: 15_000 }).toBe(true);
 
     await page.locator('.search input').first().focus();
-    await press('Enter');
+    await press('ArrowDown');
     await expect.poll(inResults).toBe(true);
     await pressRemote(461);
     await page.locator('.search').waitFor({ state: 'detached' });
