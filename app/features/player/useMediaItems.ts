@@ -90,7 +90,8 @@ export function useMediaItems() {
     /** The language that was asked for, when the video lacks it or has no subtitles in it */
     missingSubtitles: computed(() => {
       const isReplaced = subtitleLanguage.value && subtitleLanguage.value.locale !== languageStore.preferredSubtitles;
-      const hasNone = subtitles.video.value && !subtitles.isLoading.value && !subtitleUrlOf(subtitles.video.value);
+      const hasNone = subtitles.video.value && !subtitles.isLoading.value && !subtitleUrlOf(subtitles.video.value)
+        && !subtitleLanguage.value?.isSignLanguage;
       return isReplaced || hasNone ? languageStore.findLanguage(languageStore.preferredSubtitles) : undefined;
     }),
     subtitleUrl: computed(() => subtitleUrlOf(subtitles.video.value)),

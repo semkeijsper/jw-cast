@@ -22,6 +22,7 @@ const languages: Language[] = [
   { code: 'E', locale: 'en', vernacular: 'English', name: 'English' },
   { code: 'S', locale: 'es', vernacular: 'español', name: 'Spanish' },
   { code: 'SW', locale: 'sw', vernacular: 'Kiswahili', name: 'Swahili' },
+  { code: 'NGT', locale: 'dse', vernacular: 'Nederlandse Gebarentaal', name: 'Dutch Sign Language', isSignLanguage: true },
 ];
 
 /** jw.org has the video in these languages, and in no other */
@@ -121,6 +122,18 @@ describe('useMediaItems', () => {
     useLanguageStore().subtitleLanguage = 'en';
     await subtitlesOf(items, 'en.vtt');
     expect(named).toEqual([undefined]);
+  });
+
+  it('does not miss the subtitles of a sign language, which never has them', async() => {
+    setCookie('jw_videoLanguage', '');
+    setCookie('jw_subtitleLanguage', '');
+    fetchVideo.mockImplementation(async(code, lank) =>
+      makeVideo(lank, { title: `${lank} in ${code}`, availableLanguages: ['NGT', 'E'], files: [{}] as Video['files'] }));
+    const items = await open('/dse/pub-a');
+    await vi.waitFor(() => expect(items.videoMedia.value?.title).toBe('pub-a in NGT'));
+    await vi.waitFor(() => expect(items.subtitleLoading.value).toBe(false));
+    expect(items.subtitleLanguage.value?.locale).toBe('dse');
+    expect(items.missingSubtitles.value).toBeUndefined();
   });
 
   it('takes the site language for audio that the video lacks', async() => {

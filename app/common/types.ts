@@ -7,6 +7,8 @@ export interface Language {
   vernacular: string;
   /** Language name in the currently-selected UI language */
   name: string;
+  /** Its videos are signed, and never have subtitles */
+  isSignLanguage?: boolean;
 }
 
 export type Translations = { [key: string]: string };

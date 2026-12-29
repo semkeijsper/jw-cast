@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright-core';
-import { createPage, setup } from '@nuxt/test-utils/e2e';
+import { createPage, setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { locales } from '~/config/locales';
 import { tutorialSteps } from '~/config/tutorialSteps';
@@ -36,6 +36,16 @@ describe('the catalog', async() => {
     await card(0).waitFor();
   });
   afterAll(() => page.close());
+
+  it('shows that it loads', async() => {
+    const slow = await createPage();
+    await slow.route('**/categories/**', route => setTimeout(() => route.continue(), 1500));
+    await slow.goto(url(`/${SITE_LOCALE}`));
+    await slow.getByRole('progressbar').waitFor();
+    await slow.locator('.video-card').first().waitFor();
+    expect(await slow.getByRole('progressbar').count()).toBe(0);
+    await slow.close();
+  });
 
   it('turns a page per click, also when the row still moves', async() => {
     expect(await inView()).toEqual([0, 1, 2]);

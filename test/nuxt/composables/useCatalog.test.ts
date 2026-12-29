@@ -34,14 +34,27 @@ afterEach(() => {
 it('keeps the order, without the categories that the language lacks', async() => {
   fetchCategory.mockImplementation(async(code, key) => (key === 'StudioTalks' ? null : category(code, key)));
   const catalog = scope.run(useCatalog)!;
+  expect(catalog.isLoading.value).toBe(true);
 
   await vi.waitFor(() => expect(catalog.categories.value.map(c => c.name)).toEqual([
     'LatestVideos in O',
     'StudioMonthlyPrograms in O',
     'StudioNewsReports in O',
   ]));
+  expect(catalog.isLoading.value).toBe(false);
   expect(catalog.isEmpty.value).toBe(false);
   expect(catalog.failed.value).toBe(false);
+
+  // The videos of the last language stay until those of the next one are in
+  await visit('/es');
+  expect(catalog.isLoading.value).toBe(true);
+  await vi.waitFor(() => expect(catalog.categories.value[0]!.name).toBe('LatestVideos in S'));
+  expect(catalog.isLoading.value).toBe(false);
+
+  // This one has to be looked up first
+  await visit('/ase');
+  await vi.waitFor(() => expect(catalog.categories.value).toEqual([]));
+  expect(catalog.isLoading.value).toBe(true);
 });
 
 it('is empty when the language has none', async() => {

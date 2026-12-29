@@ -34,7 +34,7 @@ export const tvRows: Row[] = [
 export function useCatalog(rows = mainRows) {
   const languageStore = useLanguageStore();
   // Null is a category that the language lacks, undefined one that failed
-  const { data, refresh } = useAsyncData(() => `catalog/${rows[0]!.name}/${languageStore.siteCode}`, async() => {
+  const { data, status, refresh } = useAsyncData(() => `catalog/${rows[0]!.name}/${languageStore.siteCode}`, async() => {
     const code = languageStore.siteCode;
     return Promise.all((code ? rows : []).map(({ name, limit }) =>
       fetchCategory(code!, name, limit).catch(() => undefined)));
@@ -44,6 +44,7 @@ export function useCatalog(rows = mainRows) {
   return {
     categories: computed(() => data.value?.filter(category => !!category) ?? []),
     isEmpty: computed(() => !!data.value?.length && data.value.every(category => category === null)),
+    isLoading: computed(() => status.value === 'pending' || (!languageStore.siteCode && languageStore.isLoading)),
     failed: computed(() => languageStore.failed || isIncomplete.value),
     retry() {
       languageStore.retry();
