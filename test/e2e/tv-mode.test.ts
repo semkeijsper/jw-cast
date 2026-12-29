@@ -98,6 +98,18 @@ describe('TV mode', async() => {
     expect(Math.abs((await player()).time - before.time)).toBeLessThan(5);
   });
 
+  it('closes only the menu on the Back key of an LG', async() => {
+    await press('Enter');
+    await menu().waitFor();
+    await page.waitForTimeout(400);
+    // A keyboard does not have this key
+    await page.evaluate(() => document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'GoBack', keyCode: 461, bubbles: true, cancelable: true })));
+    await menu().waitFor({ state: 'detached' });
+    await page.waitForTimeout(400);
+    expect(path()).toMatch(new RegExp(`^/tv/${SITE_LOCALE}/.`));
+  });
+
   it('closes only the menu on Back, and then the video', async() => {
     await press('Enter');
     await menu().waitFor();

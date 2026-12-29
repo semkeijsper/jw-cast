@@ -80,6 +80,13 @@ onMounted(focusFirst);
 // has keys of its own
 function onKeydown(event: KeyboardEvent) {
   const dialog = topDialog();
+  // Vuetify closes on Escape alone, and Back of a TV is another key
+  if (dialog && isBackKey(event) && event.key !== 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    event.target!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return;
+  }
   const scope = dialog ?? document.querySelector('.tv-page')!;
   if (!dialog?.matches('.tv-player') && moveFocus(event, scope)) {
     event.preventDefault();
