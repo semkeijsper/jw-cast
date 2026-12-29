@@ -8,6 +8,21 @@ export function isBackKey({ key, keyCode }: { key: string; keyCode: number }): b
   return key === 'Escape' || keyCode === 461 || keyCode === 10_009;
 }
 
+// The same on LG and Samsung
+const mediaKeys = {
+  19: 'pause',
+  412: 'rewind',
+  413: 'stop',
+  415: 'play',
+  417: 'forward',
+  10_252: 'toggle',
+} as const;
+
+/** What a button for a video on a remote asks for: a TV gives those no name in `key` */
+export function mediaKey({ keyCode }: { keyCode: number }) {
+  return (mediaKeys as Record<number, typeof mediaKeys[keyof typeof mediaKeys] | undefined>)[keyCode];
+}
+
 interface Box {
   left: number;
   top: number;

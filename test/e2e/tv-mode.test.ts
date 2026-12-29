@@ -21,6 +21,11 @@ describe('TV mode', async() => {
       await page.waitForTimeout(100);
     }
   };
+  // A keyboard does not have these keys
+  const pressRemote = (keyCode: number) => page.evaluate(code => {
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Unidentified', keyCode: code, bubbles: true, cancelable: true }));
+  }, keyCode);
   const focused = () => page.evaluate(() => {
     const element = document.activeElement!;
     return element.getAttribute('aria-label') ?? element.textContent!.trim();
@@ -81,6 +86,25 @@ describe('TV mode', async() => {
     expect((await player()).plays).toBe(false);
   });
 
+  it('plays, pauses and seeks with the buttons for that on a remote', async() => {
+    const { time } = await player();
+    await pressRemote(415);
+    await expect.poll(async() => (await player()).plays).toBe(true);
+    await pressRemote(415);
+    expect((await player()).plays).toBe(true);
+    await pressRemote(19);
+    expect((await player()).plays).toBe(false);
+    await pressRemote(19);
+    expect((await player()).plays).toBe(false);
+
+    await pressRemote(417);
+    await page.waitForFunction(from => document.querySelector('video')!.currentTime > from + 9, time);
+    const ahead = (await player()).time;
+    await pressRemote(412);
+    await page.waitForFunction(from => document.querySelector('video')!.currentTime < from - 9, ahead);
+    expect((await player()).plays).toBe(false);
+  });
+
   it('switches the audio in a menu, and goes on at the same moment', async() => {
     const before = await player();
     await press('ArrowDown', 'ArrowRight', 'ArrowRight');
@@ -96,6 +120,16 @@ describe('TV mode', async() => {
       return video.src !== src && video.readyState > 1;
     }, before.src);
     expect(Math.abs((await player()).time - before.time)).toBeLessThan(5);
+  });
+
+  it('closes only the menu on the Back key of an LG', async() => {
+    await press('Enter');
+    await menu().waitFor();
+    await page.waitForTimeout(400);
+    await pressRemote(461);
+    await menu().waitFor({ state: 'detached' });
+    await page.waitForTimeout(400);
+    expect(path()).toMatch(new RegExp(`^/tv/${SITE_LOCALE}/.`));
   });
 
   it('closes only the menu on Back, and then the video', async() => {
@@ -118,6 +152,23 @@ describe('TV mode', async() => {
     await page.evaluate(() => document.exitFullscreen());
     await page.locator('.tv-screen').waitFor({ state: 'detached' });
     expect(path()).toBe(`/tv/${SITE_LOCALE}`);
+  });
+
+  it('goes from the search field straight to a result, with Enter and with Down', async() => {
+    const inResults = () => page.evaluate(() => document.activeElement!.matches('.search .video-card'));
+    await page.locator('.tv-bar button').first().focus();
+    await press('Enter');
+    await page.waitForFunction(() => document.activeElement!.matches('.search input'));
+    await page.keyboard.type('video');
+    // Before there are results
+    await press('Enter');
+    await expect.poll(inResults, { timeout: 15_000 }).toBe(true);
+
+    await page.locator('.search input').first().focus();
+    await press('ArrowDown');
+    await expect.poll(inResults).toBe(true);
+    await pressRemote(461);
+    await page.locator('.search').waitFor({ state: 'detached' });
   });
 
   it('leaves for the normal mode from the settings', async() => {

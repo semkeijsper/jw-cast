@@ -196,6 +196,7 @@ function save() {
 
 function onRetry() {
   broken.value = false;
+  wanted = true;
   retry();
 }
 function onLoaded() {
@@ -210,7 +211,7 @@ function onLoaded() {
 function play() {
   wanted = true;
   // A browser can refuse, and then the button still says play
-  media.value!.play().catch(() => {});
+  media.value?.play().catch(() => {});
 }
 function onTimeUpdate() {
   // A video reports 0 while it loads
@@ -262,7 +263,6 @@ function playNext() {
 function restart() {
   if (failed.value || broken.value) {
     playback.position = 0;
-    wanted = true;
     onRetry();
   }
   else {
@@ -270,11 +270,13 @@ function restart() {
     play();
   }
 }
+// A video that still loads says that it is paused
+const paused = () => (media.value?.readyState ? media.value.paused : !wanted);
 function togglePlay() {
   if (failed.value || broken.value) {
     onRetry();
   }
-  else if (media.value?.paused) {
+  else if (paused()) {
     play();
   }
   else {
@@ -287,6 +289,9 @@ function togglePlay() {
 // moment for each jump
 const position = computed(() => target.value ?? playback.position);
 function seekTo(seconds: number, delay = 0) {
+  if (!duration.value) {
+    return;
+  }
   target.value = Math.min(Math.max(seconds, 0), Math.max(duration.value - 1, 0));
   clearTimeout(jump);
   jump = setTimeout(() => {
@@ -298,9 +303,9 @@ function seekTo(seconds: number, delay = 0) {
   }, delay);
 }
 let repeats = 0;
-function seekByKey(event: KeyboardEvent) {
+function seekByKey(event: KeyboardEvent, back: boolean) {
   repeats = event.repeat ? repeats + 1 : 0;
-  seekTo(position.value + (event.key === 'ArrowLeft' ? -1 : 1) * seekStep(repeats), 400);
+  seekTo(position.value + (back ? -1 : 1) * seekStep(repeats), 400);
 }
 function onClickBar({ clientX }: MouseEvent) {
   const { left, width } = bar.value!.getBoundingClientRect();
@@ -402,24 +407,36 @@ function onClick(event: MouseEvent) {
 
 function onKeydown(event: KeyboardEvent) {
   const { key } = event;
+  const asked = mediaKey(event);
   const wasShown = shown.value;
   fillScreen();
   wake();
-  if (event.repeat && (key === 'Enter' || key === ' ')) {
+  if (event.repeat && (key === 'Enter' || key === ' ' || asked === 'toggle')) {
     event.preventDefault();
     return;
   }
-  if (isBackKey(event)) {
+  if (isBackKey(event) || asked === 'stop') {
     close();
   }
   else if (finished.value) {
-    if (!moveFocus(event, screen.value!)) {
+    if (asked === 'play' || asked === 'toggle') {
+      playNext();
+    }
+    else if (!moveFocus(event, screen.value!)) {
       return;
+    }
+  }
+  else if (asked === 'rewind' || asked === 'forward') {
+    seekByKey(event, asked === 'rewind');
+  }
+  else if (asked) {
+    if (asked === 'toggle' || (asked === 'play') === (paused() || failed.value || broken.value)) {
+      togglePlay();
     }
   }
   else if (event.target === screen.value || !wasShown || event.target === bar.value) {
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      seekByKey(event);
+      seekByKey(event, key === 'ArrowLeft');
       bar.value!.focus();
     }
     else if (key === 'Enter' || key === ' ') {

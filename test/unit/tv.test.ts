@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBackKey, isTv, nextInDirection, seekStep } from '~/common/tv';
+import { isBackKey, isTv, mediaKey, nextInDirection, seekStep } from '~/common/tv';
 
 describe('isTv', () => {
   it.each([
@@ -29,6 +29,11 @@ it.each([
 ])('tells whether %o is Back', (event, back) => {
   expect(isBackKey(event)).toBe(back);
 });
+
+it.each([[19, 'pause'], [415, 'play'], [10_252, 'toggle'], [413, 'stop'], [412, 'rewind'], [417, 'forward'], [13, undefined]])(
+  'reads button %i of a remote as %s', (keyCode, asked) => {
+    expect(mediaKey({ keyCode })).toBe(asked);
+  });
 
 describe('nextInDirection', () => {
   const box = (left: number, top: number, width = 100, height = 50) =>
