@@ -239,23 +239,21 @@ function playOnTv() {
 }
 
 // A language that is picked while the TV plays this video goes there too, once its files are in
-const files = computed(() => (loading.value || !videoMedia.value || subtitlesFailed.value
-  ? ''
-  : `${videoMedia.value.guid} ${subtitleUrl.value}`));
-let filesBeforePick: string | null = null;
+let picked = false;
 function onPickLanguage() {
-  if (cast.value) {
-    filesBeforePick = files.value || (filesBeforePick ?? '');
-  }
+  picked = !!cast.value;
 }
-watch(files, () => {
-  if (!files.value || filesBeforePick === null) {
+watch([loading, tvFile, subtitleUrl], () => {
+  if (!picked || loading.value || !tvFile.value) {
     return;
   }
-  if (cast.value && files.value !== filesBeforePick) {
+  const isNewAudio = tvFile.value.progressiveDownloadURL !== cast.value?.url;
+  const isNewSubtitles = subtitleUrl.value !== cast.value?.subtitleUrl && !subtitlesFailed.value;
+  if (cast.value && (isNewAudio || isNewSubtitles)) {
     playOnTv();
   }
-  filesBeforePick = null;
+  // A retry can still bring the subtitles
+  picked = subtitlesFailed.value;
 });
 
 function onSeek(seconds: number) {

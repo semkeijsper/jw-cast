@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import type { Ref } from 'vue';
-import type { Video } from '~/common/types';
+import type { MediaFile, Video } from '~/common/types';
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,7 +59,18 @@ const playback = () => usePlaybackStore();
 
 function castsTo(videoKey: string, position: number) {
   tv.isConnected.value = true;
-  playback().cast = { videoKey, title: videoKey, quality: '480p', position, duration: 100, loading: false, paused: false, captions: true };
+  playback().cast = {
+    videoKey,
+    title: videoKey,
+    url: `${videoKey}-E-480p.mp4`,
+    quality: '480p',
+    subtitleUrl: `${videoKey}-E.vtt`,
+    position,
+    duration: 100,
+    loading: false,
+    paused: false,
+    captions: true,
+  };
 }
 function castEnds() {
   tv.isConnected.value = false;
@@ -67,7 +78,10 @@ function castEnds() {
 }
 
 beforeEach(async() => {
-  Object.assign(tv, { isAvailable: ref(false), isConnected: ref(false), castDeviceName: ref(''), castMedia: vi.fn(), seekTo: vi.fn() });
+  Object.assign(tv, { isAvailable: ref(false), isConnected: ref(false), castDeviceName: ref(''), seekTo: vi.fn() });
+  tv.castMedia = vi.fn((file: MediaFile, _, subtitleUrl: string | null) => {
+    Object.assign(playback().cast ?? {}, { url: file.progressiveDownloadURL, subtitleUrl });
+  });
   element.currentTime = 0;
   wrapper = await mountSuspended(VideoDialog, { route: '/en' });
 });
@@ -157,6 +171,24 @@ describe('with a TV connected', () => {
     server.isDown = false;
     retry()!.click();
     await vi.waitFor(() => expect(tv.castMedia).toHaveBeenCalledTimes(1));
+  });
+
+  it('sends another audio language while the subtitles cannot load, and the subtitles after a retry', async() => {
+    castsTo('vid-B', 10);
+    await open('vid-A');
+    castsTo('vid-A', 10);
+    const [audio, subtitles] = languageFields();
+    server.isDown = true;
+    subtitles!.vm.$emit('update:modelValue', 'es');
+    await vi.waitFor(() => expect(subtitles!.props('failed')).toBe(true));
+    server.isDown = false;
+
+    audio!.vm.$emit('update:modelValue', 'es');
+    await vi.waitFor(() => expect(tv.castMedia).toHaveBeenCalledTimes(1));
+    expect(tv.castMedia.mock.lastCall).toMatchObject([{ progressiveDownloadURL: 'vid-A-S-480p.mp4' }, {}, null]);
+    subtitles!.vm.$emit('retry');
+    await vi.waitFor(() => expect(tv.castMedia).toHaveBeenCalledTimes(2));
+    expect(tv.castMedia.mock.lastCall![2]).toBe('vid-A-S.vtt');
   });
 
   it('keeps a language that is picked here while the TV plays another video', async() => {

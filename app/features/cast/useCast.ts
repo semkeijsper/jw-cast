@@ -2,6 +2,9 @@
 import type { MediaFile, Video } from '~/common/types';
 import type { CastPlayback } from '~/features/cast/playback';
 
+/** What a TV hands back of what it was asked to play */
+type CustomData = Partial<Pick<CastPlayback, 'videoKey' | 'quality' | 'captions'>>;
+
 /**
  * Google's Cast SDK on the Default Media Receiver. The TV is the source of truth:
  * `sync` reads what it plays off the SDK, and the one state kept here is
@@ -48,18 +51,21 @@ function sync(session = context.getCurrentSession()) {
     return;
   }
   const media = session?.getMediaSession();
-  const { videoKey = '', quality = '' } = (media?.media?.customData ?? {}) as { videoKey?: string; quality?: string };
+  const { videoKey = '', quality = '', captions = true } = (media?.media?.customData ?? {}) as CustomData;
+  const track = media?.media?.tracks?.[0];
   // `remotePlayer` has what we asked for before the TV confirms it, `media` has not
   playback.cast = media
     ? {
       videoKey,
       title: media.media?.metadata?.title ?? '',
+      url: media.media?.contentId ?? '',
       quality,
+      subtitleUrl: track?.trackContentId ?? null,
       loading: false,
       position: remotePlayer.currentTime,
       duration: remotePlayer.duration,
       paused: remotePlayer.isPaused,
-      captions: media.media?.tracks?.length ? !!media.activeTrackIds?.length : null,
+      captions: track ? !!media.activeTrackIds?.length : captions,
     }
     : null;
 }
@@ -180,7 +186,7 @@ function requestSession() {
   });
 }
 
-function buildLoadRequest(file: MediaFile, subtitleUrl: string | null, { videoKey, title, quality, position, paused, captions }: CastPlayback) {
+function buildLoadRequest({ videoKey, title, url, quality, subtitleUrl, position, paused, captions }: CastPlayback) {
   const { media } = chrome.cast;
 
   // Without a style some devices show subtitles in a monospaced font
@@ -192,9 +198,9 @@ function buildLoadRequest(file: MediaFile, subtitleUrl: string | null, { videoKe
     edgeType: media.TextTrackEdgeType.OUTLINE,
     edgeColor: '#000000FF',
   });
-  const mediaInfo = Object.assign(new media.MediaInfo(file.progressiveDownloadURL, 'video/mp4'), {
+  const mediaInfo = Object.assign(new media.MediaInfo(url, 'video/mp4'), {
     metadata: Object.assign(new media.GenericMediaMetadata(), { title }),
-    customData: { videoKey, quality },
+    customData: { videoKey, quality, captions } satisfies CustomData,
     textTrackStyle,
   });
   const request = Object.assign(new media.LoadRequest(mediaInfo), { currentTime: position, autoplay: !paused });
@@ -205,7 +211,7 @@ function buildLoadRequest(file: MediaFile, subtitleUrl: string | null, { videoKe
       subtype: media.TextTrackType.SUBTITLES,
       name: 'Subtitles',
     })];
-    request.activeTrackIds = captions === false ? [] : [SUBTITLE_TRACK_ID];
+    request.activeTrackIds = captions ? [SUBTITLE_TRACK_ID] : [];
   }
   return request;
 }
@@ -217,10 +223,21 @@ async function load(session: cast.framework.CastSession, file: MediaFile, video:
   // Another quality or language of the video on the TV goes on as it is there
   const { position, paused, captions } = playback.cast?.videoKey === videoKey
     ? playback.cast
-    : { position: playback.position, paused: false, captions: null };
-  playback.cast = { videoKey, title: video.title, quality: file.label, loading: true, position, duration: 0, paused, captions };
+    : { position: playback.position, paused: false, captions: true };
+  playback.cast = {
+    videoKey,
+    title: video.title,
+    url: file.progressiveDownloadURL,
+    quality: file.label,
+    subtitleUrl,
+    loading: true,
+    position,
+    duration: 0,
+    paused,
+    captions,
+  };
   try {
-    await session.loadMedia(buildLoadRequest(file, subtitleUrl, playback.cast));
+    await session.loadMedia(buildLoadRequest(playback.cast));
     castLog('media loaded');
   }
   catch (error) {
