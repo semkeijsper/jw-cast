@@ -1,6 +1,15 @@
 # Chromecast: what the SDK really does
 
-`CLAUDE.md` → Chromecast describes the design. This file has the evidence behind it, and what is unproven. Read it before changing `app/features/cast/useCast.ts`.
+What `app/features/cast/useCast.ts` is built on, the evidence for it, and what is unproven. Google's documentation is vague on all of this. Check a new assumption against the scripts below, and not against a fake.
+
+## Design
+
+- **`sync()` runs on every event of the SDK and makes `playback.cast` anew.** What plays comes from the media session. Position, pause and volume come from the `RemotePlayer`, which has what we asked for before the TV confirms it. The one state of our own is `loading`, from the request until the TV reports the video.
+- **What we need back travels along in `customData`**: the key of the video, the quality, and whether subtitles are on. So a reload, a second tab and a later visit know what plays.
+- **Never branch on which event a session starts with**, and wait for that event and not for the promise of the SDK.
+- **Nothing changes here until there is a session**, so closing the device picker is harmless.
+- **A connected TV is where videos play.** A session that turns up while a video plays here, such as a rejoin, leaves that video alone until it is paused.
+- **There is no button to reconnect**, because the picker restarts a TV that is playing. A rejoin goes by the stored id of the session: on load, 3 seconds later, and when the page becomes visible again.
 
 ## Where to look
 
@@ -69,7 +78,7 @@ What follows was read on 2026-12-28, in the scripts for Chrome 130 to 160 and in
 3. **Where the TV starts.** `useCast` jumps when the TV is more than 5 seconds off.
 4. **Casting from a computer**, with the name of the TV.
 
-To find a fault, open staging with `?castdebug`, do it again, and copy the log. For a rejoin: cast, close the tab, and open the site again. `rejoin` marks each attempt, and a `session state` line after it means that it worked.
+To find a fault, open staging with `?castdebug`, do it again, and copy the log. The panel is for a phone, which has no console, and is not translated. For a rejoin: cast, close the tab, and open the site again. `rejoin` marks each attempt, and a `session state` line after it means that it worked.
 
 ## Testing without a TV
 

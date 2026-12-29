@@ -15,7 +15,7 @@ State kept beside the SDK (connecting flags, a pending video, a persisted sessio
 - Branching on a specific session state event.
 - Storing which video is cast anywhere but on the receiver.
 
-`loading` (a load is in flight) and the stored id of the last session (read only when there is no session) are the two exceptions, each explained in `CLAUDE.md` → Chromecast.
+`loading` (a load is in flight) and the stored id of the last session (read only when there is no session) are the two exceptions.
 
 ## Evidence
 

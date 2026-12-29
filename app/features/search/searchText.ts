@@ -4,7 +4,10 @@ export interface VideoLink {
   language?: string;
 }
 
-/** The video that a jw.org link points to, also with other text around the link */
+/**
+ * The video that a jw.org link points to, also with other text around the link.
+ * A link without one is searched as text, which finds the video by the words in it
+ */
 export function parseVideoLink(text: string): VideoLink | null {
   const link = /jw\.org\/.*/.exec(text)?.[0] ?? '';
   const find = (pattern: RegExp) => pattern.exec(link)?.[1];
