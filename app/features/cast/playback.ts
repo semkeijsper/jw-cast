@@ -1,6 +1,8 @@
 export interface CastPlayback {
   videoKey: string;
   title: string;
+  // The label of the file, such as 720p
+  quality: string;
   // Until the TV reports what it was asked to load
   loading: boolean;
   position: number;

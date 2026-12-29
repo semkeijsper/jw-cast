@@ -60,12 +60,12 @@
                   v-else
                   :aria-label="languageStore.t('btnPlay')"
                   color="primary"
-                  :disabled="!bestFile"
+                  :disabled="!tvFile"
                   :icon="mdiPlay"
                   :loading="loading"
                   size="x-large"
                   variant="elevated"
-                  @click="onPlayOnTv"
+                  @click="playOnTv"
                 />
 
                 <span v-if="castDeviceName" class="mt-2 text-body-large">{{ castDeviceName }}</span>
@@ -95,7 +95,7 @@
                 :label="languageStore.t('btnSearchFilterAudio')"
                 :loading="audioLoading"
                 :model-value="audioLanguage?.locale"
-                @update:model-value="languageStore.videoLanguage = $event"
+                @update:model-value="onPickLanguage(); languageStore.videoLanguage = $event"
               />
             </v-col>
 
@@ -110,7 +110,7 @@
                 :message="missingSubtitles && `${missingSubtitles.name} — ${languageStore.t('MsgNoContent')}`"
                 :model-value="subtitleLanguage?.locale"
                 @retry="retrySubtitles"
-                @update:model-value="languageStore.subtitleLanguage = $event"
+                @update:model-value="onPickLanguage(); languageStore.subtitleLanguage = $event"
               />
             </v-col>
           </v-row>
@@ -228,12 +228,35 @@ watch(cast, (now, was) => {
   }
 });
 
-const bestFile = computed(() => videoMedia.value && downloadableFiles(videoMedia.value)[0]);
-function onPlayOnTv() {
-  if (bestFile.value && video.value) {
-    castMedia(bestFile.value.progressiveDownloadURL, video.value, subtitleUrl.value);
+const tvFile = computed(() => {
+  const files = videoMedia.value ? downloadableFiles(videoMedia.value) : [];
+  return files.find(file => file.label === cast.value?.quality) ?? files[0];
+});
+function playOnTv() {
+  if (tvFile.value && video.value) {
+    castMedia(tvFile.value, video.value, subtitleUrl.value);
   }
 }
+
+// A language that is picked while the TV plays this video goes there too, once its files are in
+const files = computed(() => (loading.value || !videoMedia.value || subtitlesFailed.value
+  ? ''
+  : `${videoMedia.value.guid} ${subtitleUrl.value}`));
+let filesBeforePick: string | null = null;
+function onPickLanguage() {
+  if (cast.value) {
+    filesBeforePick = files.value || (filesBeforePick ?? '');
+  }
+}
+watch(files, () => {
+  if (!files.value || filesBeforePick === null) {
+    return;
+  }
+  if (cast.value && files.value !== filesBeforePick) {
+    playOnTv();
+  }
+  filesBeforePick = null;
+});
 
 function onSeek(seconds: number) {
   if (cast.value) {

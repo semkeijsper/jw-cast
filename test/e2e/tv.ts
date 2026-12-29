@@ -125,7 +125,7 @@ export function installTv(friendlyName: string) {
           tv.loaded = message;
           update({
             mediaSessionId: (media?.mediaSessionId ?? 0) + 1,
-            playerState: 'PLAYING',
+            playerState: message.autoplay === false ? 'PAUSED' : 'PLAYING',
             currentTime: message.currentTime,
             activeTrackIds: message.activeTrackIds ?? [],
             media: { ...message.media, duration: 200 },

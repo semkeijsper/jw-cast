@@ -9,16 +9,26 @@ import VideoDialog from '~/features/player/VideoDialog.vue';
 import { makeVideo } from '../../fixtures';
 import { visit } from '../../visit';
 
+const { server } = vi.hoisted(() => ({ server: { isDown: false } }));
 vi.mock('~/common/api', async original => ({
   ...await original<object>(),
-  fetchLanguages: async() => [{ code: 'E', locale: 'en', name: 'English', vernacular: 'English' }],
+  fetchLanguages: async() => [
+    { code: 'E', locale: 'en', name: 'English', vernacular: 'English' },
+    { code: 'S', locale: 'es', name: 'Spanish', vernacular: 'español' },
+  ],
   fetchTranslations: async() => ({ btnPlay: 'Play' }),
-  fetchVideo: async(_: string, lank: string) => makeVideo(lank, {
-    guid: lank,
-    availableLanguages: ['E'],
-    images: { wss: { lg: '' } },
-    files: [{ label: '720p', progressiveDownloadURL: `${lank}.mp4`, subtitles: { url: `${lank}.vtt` } }],
-  } as unknown as Video),
+  fetchVideo: async(code: string, lank: string) => server.isDown
+    ? Promise.reject(new Error('down'))
+    : makeVideo(lank, {
+      guid: `${lank}-${code}`,
+      availableLanguages: ['E', 'S'],
+      images: { wss: { lg: '' } },
+      files: ['480p', '720p'].map(label => ({
+        label,
+        progressiveDownloadURL: `${lank}-${code}-${label}.mp4`,
+        subtitles: { url: `${lank}-${code}.vtt` },
+      })),
+    } as unknown as Video),
 }));
 
 // The real one needs a browser that plays video
@@ -35,7 +45,7 @@ vi.mock('~/features/player/VideoPlayer.vue', () => ({
 }));
 
 const { tv } = vi.hoisted(() => ({
-  tv: {} as { isConnected: Ref<boolean>; castDeviceName: Ref<string>; castMedia: Mock; seekTo: Mock },
+  tv: {} as { isAvailable: Ref<boolean>; isConnected: Ref<boolean>; castDeviceName: Ref<string>; castMedia: Mock; seekTo: Mock },
 }));
 mockNuxtImport('useCast', original => () => ({ ...original(), ...tv }));
 
@@ -44,11 +54,12 @@ const dialog = () => document.querySelector('.v-overlay-container')!;
 const player = () => wrapper.findComponent({ name: 'VideoPlayer' }).vm;
 const plays = () => !!dialog().querySelector('.video-player');
 const playButton = () => dialog().querySelector<HTMLElement>('.player-overlay button[aria-label="Play"]');
+const languageFields = () => wrapper.findAllComponents({ name: 'LanguageSelect' });
 const playback = () => usePlaybackStore();
 
 function castsTo(videoKey: string, position: number) {
   tv.isConnected.value = true;
-  playback().cast = { videoKey, title: videoKey, position, duration: 100, loading: false, paused: false, captions: true };
+  playback().cast = { videoKey, title: videoKey, quality: '480p', position, duration: 100, loading: false, paused: false, captions: true };
 }
 function castEnds() {
   tv.isConnected.value = false;
@@ -56,19 +67,29 @@ function castEnds() {
 }
 
 beforeEach(async() => {
-  Object.assign(tv, { isConnected: ref(false), castDeviceName: ref(''), castMedia: vi.fn(), seekTo: vi.fn() });
+  Object.assign(tv, { isAvailable: ref(false), isConnected: ref(false), castDeviceName: ref(''), castMedia: vi.fn(), seekTo: vi.fn() });
   element.currentTime = 0;
   wrapper = await mountSuspended(VideoDialog, { route: '/en' });
 });
 afterEach(() => {
   wrapper.unmount();
   playback().cast = null;
+  server.isDown = false;
+  Object.assign(useLanguageStore(), { videoLanguage: undefined, subtitleLanguage: undefined });
 });
 
 async function open(lank: string) {
   await visit(`/en/${lank}`);
   await vi.waitFor(() => expect(plays() || !!playButton()).toBe(true));
 }
+
+it('has a cast button only in a browser that can cast', async() => {
+  await open('vid-A');
+  const castButton = () => wrapper.findComponent({ name: 'CastButton' }).findComponent({ name: 'VBtn' });
+  expect(castButton().exists()).toBe(false);
+  tv.isAvailable.value = true;
+  await vi.waitFor(() => expect(castButton().props('disabled')).toBe(false));
+});
 
 describe('with a TV connected', () => {
   it('plays a video that is opened there, and shows its name', async() => {
@@ -79,7 +100,11 @@ describe('with a TV connected', () => {
     expect(plays()).toBe(false);
     expect(dialog().textContent).toContain('Living room');
     playButton()!.click();
-    expect(tv.castMedia).toHaveBeenCalledWith('vid-A.mp4', expect.objectContaining({ title: 'vid-A' }), 'vid-A.vtt');
+    expect(tv.castMedia).toHaveBeenCalledWith(
+      expect.objectContaining({ progressiveDownloadURL: 'vid-A-E-720p.mp4' }),
+      expect.objectContaining({ title: 'vid-A' }),
+      'vid-A-E.vtt',
+    );
   });
 
   it('leaves a video alone that already plays here, until it is paused', async() => {
@@ -100,6 +125,50 @@ describe('with a TV connected', () => {
     tv.isConnected.value = true;
     await flushPromises();
     expect(plays()).toBe(false);
+  });
+
+  it('sends a language that is picked here to the TV, in the quality that it plays', async() => {
+    castsTo('vid-B', 10);
+    await open('vid-A');
+    castsTo('vid-A', 10);
+    await flushPromises();
+    expect(tv.castMedia).not.toHaveBeenCalled();
+
+    const [audio, subtitles] = languageFields();
+    audio!.vm.$emit('update:modelValue', 'es');
+    await vi.waitFor(() => expect(tv.castMedia).toHaveBeenCalledTimes(1));
+    expect(tv.castMedia.mock.lastCall).toMatchObject([{ progressiveDownloadURL: 'vid-A-S-480p.mp4' }, { title: 'vid-A' }, 'vid-A-E.vtt']);
+
+    subtitles!.vm.$emit('update:modelValue', 'es');
+    await vi.waitFor(() => expect(tv.castMedia).toHaveBeenCalledTimes(2));
+    expect(tv.castMedia.mock.lastCall).toMatchObject([{ progressiveDownloadURL: 'vid-A-S-480p.mp4' }, { title: 'vid-A' }, 'vid-A-S.vtt']);
+  });
+
+  it.each([0, 1])('leaves the TV alone while a language that is picked here cannot load', async index => {
+    castsTo('vid-B', 10);
+    await open('vid-A');
+    castsTo('vid-A', 10);
+    server.isDown = true;
+    languageFields()[index]!.vm.$emit('update:modelValue', 'es');
+    const retry = () => dialog().querySelector<HTMLElement>('button[aria-label="Retry"], .load-failed button');
+    await vi.waitFor(() => expect(retry()).toBeTruthy());
+    expect(tv.castMedia).not.toHaveBeenCalled();
+
+    server.isDown = false;
+    retry()!.click();
+    await vi.waitFor(() => expect(tv.castMedia).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps a language that is picked here while the TV plays another video', async() => {
+    castsTo('vid-B', 10);
+    await open('vid-A');
+    const audio = languageFields()[0]!;
+    audio.vm.$emit('update:modelValue', 'es');
+    await vi.waitFor(() => expect(audio.props('modelValue')).toBe('es'));
+    await vi.waitFor(() => expect(audio.findComponent({ name: 'VAutocomplete' }).props('loading')).toBe(false));
+    castsTo('vid-A', 10);
+    await flushPromises();
+    expect(tv.castMedia).not.toHaveBeenCalled();
   });
 
   it('shows the play button again while the TV plays another video', async() => {

@@ -1,11 +1,11 @@
 <template>
-  <v-menu location="top" transition="slide-y-reverse-transition">
+  <v-menu v-if="isAvailable" location="top" transition="slide-y-reverse-transition">
     <template #activator="{ props: menuProps }">
       <v-btn
         v-bind="menuProps"
         class="mr-2"
         color="primary"
-        :disabled="!isAvailable || !video || !videoMedia"
+        :disabled="!video || !videoMedia"
         :loading="loading || isAwaitingDevice"
         :prepend-icon="mdiCast"
         variant="elevated"
@@ -20,7 +20,7 @@
         :key="file.checksum"
         :prepend-icon="mdiCast"
         :title="file.label"
-        @click="castMedia(file.progressiveDownloadURL, video, subtitleUrl)"
+        @click="castMedia(file, video, subtitleUrl)"
       />
     </v-list>
   </v-menu>

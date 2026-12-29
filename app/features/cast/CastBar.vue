@@ -87,6 +87,7 @@
             :aria-label="languageStore.t(cast.captions ? 'btnDisableSubtitles' : 'btnEnableSubtitles')"
             :color="cast.captions ? 'primary' : undefined"
             density="comfortable"
+            :disabled="cast.loading"
             :icon="cast.captions ? mdiClosedCaption : mdiClosedCaptionOutline"
             @click="toggleCaptions"
           />

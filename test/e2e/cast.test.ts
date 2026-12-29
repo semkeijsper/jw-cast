@@ -189,6 +189,26 @@ describe('casting', async() => {
     expect((await tv()).media!.activeTrackIds).toEqual([1]);
   });
 
+  it('plays the language that is picked here, where it was and as it was', async() => {
+    const before = (await tv()).loaded!;
+    await button('btnPlay').waitFor();
+    await button('btnDisableSubtitles').click();
+    await button('btnEnableSubtitles').waitFor();
+    const { currentTime } = (await tv()).media!;
+
+    await pickLanguage(page, names.lblSubtitles!, 'English');
+    await expect.poll(async() => (await tv()).loaded!.media.tracks![0]!.trackContentId).not.toBe(before.media.tracks![0]!.trackContentId);
+    await pickLanguage(page, names.btnSearchFilterAudio!, 'Nederlands');
+    await expect.poll(async() => (await tv()).loaded!.media.contentId).not.toBe(before.media.contentId);
+    const { loaded, media } = await tv();
+    expect(loaded!.currentTime).toBeCloseTo(currentTime, 0);
+    expect(media).toMatchObject({ playerState: 'PAUSED', activeTrackIds: [] });
+    expect(await plays()).toBe(0);
+
+    await button('btnEnableSubtitles').click();
+    await button('btnDisableSubtitles').waitFor();
+  });
+
   it('finds a video again that plays on after the page was closed', async() => {
     await button('btnPlay').click();
     await expect.poll(async() => (await tv()).media!.playerState).toBe('PLAYING');

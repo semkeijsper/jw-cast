@@ -204,7 +204,7 @@ describe('TV mode', async() => {
     await page.reload();
     await page.waitForFunction(() => document.activeElement?.matches('.video-card'));
     await press('Enter');
-    expect(path()).toBe(watched);
+    await expect.poll(path).toBe(watched);
     await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
     expect(Math.abs((await player()).time - time)).toBeLessThan(15);
   });

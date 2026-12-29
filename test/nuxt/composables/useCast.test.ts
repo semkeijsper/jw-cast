@@ -1,3 +1,4 @@
+import type { MediaFile } from '~/common/types';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackStore } from '~/features/cast/playback';
@@ -11,8 +12,9 @@ import { makeVideo } from '../../fixtures';
 const A = makeVideo('vid-A');
 const B = makeVideo('vid-B');
 const { isAvailable, isAwaitingDevice, isConnected, castDeviceName, castFailed, isMuted, volumeLevel, ...tv } = useCast();
-const castA = () => tv.castMedia('a.mp4', A, 'a.vtt');
-const castB = () => tv.castMedia('b.mp4', B, null);
+const fileOf = (progressiveDownloadURL: string, label = '720p') => ({ progressiveDownloadURL, label }) as MediaFile;
+const castA = (quality?: string) => tv.castMedia(fileOf('a.mp4', quality), A, 'a.vtt');
+const castB = () => tv.castMedia(fileOf('b.mp4'), B, null);
 const playback = () => usePlaybackStore();
 
 interface Media { activeTrackIds?: number[]; media: { duration: number; tracks: object[] | null } }
@@ -27,7 +29,7 @@ const sdk = {
   setOptions: vi.fn(),
   requestSession: vi.fn<() => Promise<void>>(),
   requestSessionById: vi.fn(),
-  loadMedia: vi.fn<(request: { currentTime: number; media: { contentId: string; customData: unknown } }) => Promise<void>>(),
+  loadMedia: vi.fn<(request: { currentTime: number; autoplay: boolean; activeTrackIds: number[]; media: { contentId: string; customData: unknown } }) => Promise<void>>(),
   sendMessage: vi.fn(),
   seek: vi.fn(),
 
@@ -52,7 +54,7 @@ const sdk = {
     sdk.media = videoKey
       ? {
         activeTrackIds: [1],
-        media: { duration: 100, tracks: [{}], metadata: { title: videoKey }, customData: { videoKey } },
+        media: { duration: 100, tracks: [{}], metadata: { title: videoKey }, customData: { videoKey, quality: '720p' } },
         editTracksInfo: ({ activeTrackIds }: Media, onSuccess: () => void) => {
           // The answer of the TV leaves an empty list out
           sdk.media!.activeTrackIds = activeTrackIds!.length > 0 ? activeTrackIds : sdk.media!.activeTrackIds;
@@ -186,9 +188,9 @@ describe('casting', () => {
     expect(sdk.loadMedia.mock.calls[0]![0]).toMatchObject({
       currentTime: 42,
       activeTrackIds: [1],
-      media: { contentId: 'a.mp4', customData: { videoKey: 'vid-A' }, tracks: [{ trackContentId: 'a.vtt' }] },
+      media: { contentId: 'a.mp4', customData: { videoKey: 'vid-A', quality: '720p' }, tracks: [{ trackContentId: 'a.vtt' }] },
     });
-    expect(playback().cast).toEqual({ videoKey: 'vid-A', title: 'vid-A', loading: false, position: 42, duration: 100, paused: false, captions: true });
+    expect(playback().cast).toEqual({ videoKey: 'vid-A', title: 'vid-A', quality: '720p', loading: false, position: 42, duration: 100, paused: false, captions: true });
     expect(castDeviceName.value).toBe('Tom & Ann');
     expect(sdk.seek).not.toHaveBeenCalled();
   });
@@ -202,14 +204,19 @@ describe('casting', () => {
     expect(playback().cast!.position).toBe(42);
   });
 
-  it('goes on where the TV is with another quality of the same video', async() => {
+  it('goes on as it is on the TV with another quality of the same video', async() => {
     await castA();
-    sdk.plays('vid-A', { currentTime: 60 });
-    await castA();
-    expect(sdk.loadMedia.mock.lastCall![0].currentTime).toBe(60);
+    sdk.plays('vid-A', { currentTime: 60, isPaused: true });
+    tv.toggleCaptions();
+    // The second one comes while the TV still loads the first
+    await Promise.all([castA('480p'), castA('360p')]);
+    for (const [request] of sdk.loadMedia.mock.calls.slice(1)) {
+      expect(request).toMatchObject({ currentTime: 60, autoplay: false, activeTrackIds: [] });
+    }
+    expect(sdk.loadMedia.mock.lastCall![0].media.customData).toEqual({ videoKey: 'vid-A', quality: '360p' });
 
     await castB();
-    expect(sdk.loadMedia.mock.lastCall![0].currentTime).toBe(0);
+    expect(sdk.loadMedia.mock.lastCall![0]).toMatchObject({ currentTime: 0, autoplay: true });
   });
 
   it('ignores a second tap while the device picker is open', async() => {
