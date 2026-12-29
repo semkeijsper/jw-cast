@@ -210,7 +210,7 @@ function onLoaded() {
 function play() {
   wanted = true;
   // A browser can refuse, and then the button still says play
-  media.value!.play().catch(() => {});
+  media.value?.play().catch(() => {});
 }
 function onTimeUpdate() {
   // A video reports 0 while it loads
@@ -270,11 +270,13 @@ function restart() {
     play();
   }
 }
+// Until there is a video, what it will do
+const paused = () => failed.value || broken.value || (media.value?.paused ?? !wanted);
 function togglePlay() {
   if (failed.value || broken.value) {
     onRetry();
   }
-  else if (media.value?.paused) {
+  else if (paused()) {
     play();
   }
   else {
@@ -298,9 +300,9 @@ function seekTo(seconds: number, delay = 0) {
   }, delay);
 }
 let repeats = 0;
-function seekByKey(event: KeyboardEvent) {
+function seekByKey(event: KeyboardEvent, back: boolean) {
   repeats = event.repeat ? repeats + 1 : 0;
-  seekTo(position.value + (event.key === 'ArrowLeft' ? -1 : 1) * seekStep(repeats), 400);
+  seekTo(position.value + (back ? -1 : 1) * seekStep(repeats), 400);
 }
 function onClickBar({ clientX }: MouseEvent) {
   const { left, width } = bar.value!.getBoundingClientRect();
@@ -402,14 +404,15 @@ function onClick(event: MouseEvent) {
 
 function onKeydown(event: KeyboardEvent) {
   const { key } = event;
+  const asked = mediaKey(event);
   const wasShown = shown.value;
   fillScreen();
   wake();
-  if (event.repeat && (key === 'Enter' || key === ' ')) {
+  if (event.repeat && (key === 'Enter' || key === ' ' || asked === 'toggle')) {
     event.preventDefault();
     return;
   }
-  if (isBackKey(event)) {
+  if (isBackKey(event) || asked === 'stop') {
     close();
   }
   else if (finished.value) {
@@ -417,9 +420,17 @@ function onKeydown(event: KeyboardEvent) {
       return;
     }
   }
+  else if (asked === 'rewind' || asked === 'forward') {
+    seekByKey(event, asked === 'rewind');
+  }
+  else if (asked) {
+    if (asked === 'toggle' || (asked === 'play') === paused()) {
+      togglePlay();
+    }
+  }
   else if (event.target === screen.value || !wasShown || event.target === bar.value) {
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      seekByKey(event);
+      seekByKey(event, key === 'ArrowLeft');
       bar.value!.focus();
     }
     else if (key === 'Enter' || key === ' ') {

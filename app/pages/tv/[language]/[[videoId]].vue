@@ -88,7 +88,10 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
   const scope = dialog ?? document.querySelector('.tv-page')!;
-  if (!dialog?.matches('.tv-player') && moveFocus(event, scope)) {
+  const { key, target } = event;
+  // The keyboard of a TV covers the results for as long as the field has the focus
+  const typed = key === 'Enter' && !!dialog?.matches('.search') && (target as HTMLElement).matches('input');
+  if (!dialog?.matches('.tv-player') && moveFocus({ key: typed ? 'ArrowDown' : key, target }, scope)) {
     event.preventDefault();
     event.stopPropagation();
   }
@@ -110,6 +113,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
 .tv--samsung .search,
 .tv--samsung .search * {
   cursor: auto !important;
+}
+/* It holds a text field, so the keyboard of a TV would open on the way to the results */
+.tv .search .v-select {
+  display: none;
 }
 .tv ::-webkit-scrollbar {
   display: none;
