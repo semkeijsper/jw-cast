@@ -51,9 +51,18 @@ Before:
 The switch:
 
 1. On the newest trunk: `GOOGLE_ANALYTICS=true pnpm build`.
-2. In a checkout of `gh-pages`, replace all files with `cp -a .output/public/. .`, because `*` would skip `.nojekyll` and leave the site blank. `CNAME` has to be there, or the domain is lost.
-3. Keep the old `js/` and `css/` for two weeks: a browser that still has the old page in its cache is blank without them.
-4. Push one new commit, without force. The `git subtree push` in the README on `master` does not fit this build.
+2. Put the build in a folder of its own, next to the repo. A checkout of `gh-pages` in the repo itself has no `.gitignore`, and would send `node_modules` to the live site.
+
+   ```bash
+   git fetch origin gh-pages && git worktree add --detach ../jw-cast-live FETCH_HEAD
+   git -C ../jw-cast-live rm -rq --ignore-unmatch . ':!js' ':!css'
+   cp -a .output/public/. ../jw-cast-live/
+   git -C ../jw-cast-live add -A && git -C ../jw-cast-live status --short
+   ```
+
+   The old `js/` and `css/` stay for two weeks: a browser that still has the old page in its cache is blank without them.
+3. Look whether `.nojekyll` and `CNAME` are there. Without the first the site is blank, and without the second the domain is lost.
+4. Make one commit and push it with `git push origin HEAD:gh-pages`, without force. The `git subtree push` in the README on `master` does not fit this build.
 5. It is live after about 70 seconds, plus at most 10 minutes of cache. Look at `/`, `/#/nl`, `/nl`, `/tv`, a video and its reload, on a phone and a computer.
 6. Submit `https://jwcast.semdev.nl/sitemap.xml` in Google Search Console.
 
