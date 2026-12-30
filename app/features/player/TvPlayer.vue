@@ -418,6 +418,7 @@ watch(menu, now => {
 
 function onClick(event: MouseEvent) {
   fillScreen();
+  wake();
   if (!(event.target as HTMLElement).closest('.tv-controls__bar, .tv-next, .v-alert')) {
     togglePlay();
   }

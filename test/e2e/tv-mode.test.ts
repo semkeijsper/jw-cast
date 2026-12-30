@@ -247,17 +247,25 @@ describe('TV mode', async() => {
     await menu().waitFor({ state: 'detached' });
     expect(path()).toBe(`/tv/${SITE_LOCALE}`);
 
-    // What is clicked is what has the focus, wherever the rows stopped
-    const spot = await page.evaluate(() => {
-      const cards = [...document.querySelectorAll('.tv-row .video-card')].map(card => ({ card, box: card.getBoundingClientRect() }));
-      const { box } = cards.find(({ card, box: { left, top, width, height } }) =>
-        card.contains(document.elementFromPoint(left + width / 2, top + height / 2)))!;
-      return [box.left + box.width / 2, box.top + box.height / 2] as const;
-    });
-    await page.mouse.move(...spot, { steps: 12 });
-    expect(await pointedAt()).toBe(true);
-    const lank = await page.evaluate(() => document.activeElement!.getAttribute('href')!.split('/').at(-1)!);
-    await page.mouse.click(...spot);
+    // The arrows beside the letters leave the focus in the list, for a remote that also has keys
+    await page.getByRole('button', { name: names.lblSettings }).click();
+    await menu().getByRole('button', { name: names.lblSubtitles }).click();
+    const letters = page.locator('.tv-menu__letters button');
+    await letters.last().click();
+    expect(await page.evaluate(() => !!document.activeElement!.closest('.tv-menu__list'))).toBe(true);
+    await page.goBack();
+    await letters.first().waitFor({ state: 'detached' });
+    await page.goBack();
+    await menu().waitFor({ state: 'detached' });
+
+    // OK works on what the pointer already was at when the page opened
+    await page.mouse.move(...second);
+    await page.reload();
+    await page.waitForFunction(() => document.activeElement?.matches('.video-card'));
+    const lank = await page.evaluate(([x, y]) =>
+      document.elementFromPoint(x, y)!.closest('a')!.getAttribute('href')!.split('/').at(-1)!, second);
+    await page.mouse.down();
+    await page.mouse.up();
     await page.waitForURL(address => address.pathname.endsWith(lank));
     await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
     expect(await player()).toMatchObject({ plays: true, fullscreen: true });
@@ -267,11 +275,18 @@ describe('TV mode', async() => {
     await idle.waitFor();
     await page.waitForTimeout(500);
     expect(await idle.count()).toBe(1);
-    await page.mouse.move(spot[0] + 30, spot[1]);
+    await page.mouse.move(second[0] + 30, second[1]);
     await idle.waitFor({ state: 'detached' });
     const { time } = await player();
     await page.locator('.tv-controls__buttons').getByRole('button', { name: names.btnSkipForward }).click();
     await page.waitForFunction(from => document.querySelector('video')!.currentTime > from + 13, time);
+    // The controls stay for as long as somebody presses a button
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(1700);
+      await page.mouse.down();
+      await page.mouse.up();
+    }
+    expect(await idle.count()).toBe(0);
     expect((await player()).plays).toBe(true);
   });
 

@@ -102,8 +102,15 @@ export function useTvPointer() {
     }
   }
 
+  // Something else can have the focus by now, and a browser gives it only after this
+  function onPress({ clientX: x, clientY: y }: MouseEvent) {
+    at = { x, y };
+    point();
+  }
+
   onMounted(() => {
     window.addEventListener('mousemove', onMove);
+    window.addEventListener('mousedown', onPress, { capture: true });
     window.addEventListener('keydown', stop, { capture: true });
     window.addEventListener('click', stop, { capture: true });
     document.documentElement.addEventListener('mouseleave', stop);
@@ -111,6 +118,7 @@ export function useTvPointer() {
   onBeforeUnmount(() => {
     stop();
     window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mousedown', onPress, { capture: true });
     window.removeEventListener('keydown', stop, { capture: true });
     window.removeEventListener('click', stop, { capture: true });
     document.documentElement.removeEventListener('mouseleave', stop);

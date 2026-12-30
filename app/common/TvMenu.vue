@@ -12,8 +12,8 @@
   >
     <div ref="panel" class="tv-menu__panel" @keydown="onKeydown">
       <h2 class="tv-menu__title">{{ title }}</h2>
-      <!-- Left and right go from letter to letter -->
-      <div v-if="hasLetters" class="tv-menu__letters">
+      <!-- Left and right go from letter to letter, from the option that has the focus -->
+      <div v-if="hasLetters" class="tv-menu__letters" @mousedown.prevent>
         <button :aria-label="languageStore.t('btnPrevious')" tabindex="-1" type="button" @click="jump(-1)">
           <v-icon :icon="mdiMenuLeft" />
         </button>
