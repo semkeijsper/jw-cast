@@ -38,7 +38,11 @@ webOS 22 to 26 have [Chromium 87, 94, 108, 120 and 132](https://webostv.develope
 
 [LG's simulator](https://webostv.developer.lge.com/develop/tools/simulator-introduction) has the same versions, the remote and the keyboard of the TV, and plays the videos of jw.org. It runs installed apps, so give it a folder with an `appinfo.json` and an `index.html` that goes to the address of the site. With `"disableBackHistoryAPI": true` in the `appinfo.json`, Back is key 461, and otherwise it goes back in the history. On Linux it needs `--no-sandbox` after the folder, and `xvfb-run` when there is no screen. Its download comes with a license, which Sem accepted on 2026-12-29: never put the simulator or a part of it in this repo.
 
+## Proven on a real TV
+
+On a Samsung QE43Q64T (2020, Tizen 5.5), on 2026-12-30: going through TV mode with the pointer, the player, and a video that goes on where it stopped.
+
 ## Unproven
 
-1. **The pointer of a Samsung.** That it moves with the arrow keys and gives a page no keys was seen on a 2020 model. How TV mode works with it was tried only with a pointer in Chrome and in Chromium 85 and 94: whether that TV sends moves while the pointer rests at the edge, and what Back does, is unknown.
+1. **Samsungs of other years.** Only that one was tried.
 2. **The browser of an LG.** The simulator runs apps and not that browser, so what it does on Back, and whether it passes on the buttons for a video, is unknown. The app takes key 461, a step back in the history, or both.
