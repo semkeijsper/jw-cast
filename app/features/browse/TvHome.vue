@@ -10,7 +10,7 @@
       </div>
     </div>
 
-    <div class="tv-rows" @mousemove="onPointer">
+    <div class="tv-rows">
       <section v-for="category in categories" :key="category.key" class="tv-row" :data-key="category.key">
         <h2 class="tv-row__title">{{ category.name }}</h2>
 
@@ -59,31 +59,15 @@ watch(() => props.categories, categories => {
 }, { immediate: true });
 
 // With the keys the row goes to the top, where the eye is. Under a pointer that
-// would put another card in its place, so then it only comes into sight
-let byPointer = false;
+// would put another card in its place
 function onFocus(event: FocusEvent, video: Video, category: Category) {
   focused.value = video;
   row.value = category.key;
   const card = event.currentTarget as HTMLElement;
-  if (byPointer) {
-    card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-  else {
+  if (!isPointing()) {
     card.closest('.tv-row')!.scrollIntoView({ block: 'start' });
     card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-}
-
-// The browser also reports a move when the page scrolls under a pointer that stands still
-let last = { x: -1, y: -1 };
-function onPointer({ target, screenX: x, screenY: y }: MouseEvent) {
-  const card = (target as HTMLElement).closest<HTMLElement>('.video-card');
-  if (card && card !== document.activeElement && (x !== last.x || y !== last.y)) {
-    byPointer = true;
-    card.focus({ preventScroll: true });
-    byPointer = false;
-  }
-  last = { x, y };
 }
 </script>
 
@@ -183,9 +167,8 @@ function onPointer({ target, screenX: x, screenY: y }: MouseEvent) {
 }
 .tv-row__card {
   flex: none;
-  width: 22vw;
-  /* So that a part of the next row always shows, which a pointer needs to go on */
-  scroll-margin-bottom: 9vh;
+  /* Two rows fit, also below the address bar of a browser */
+  width: min(22vw, 39vh);
 }
 .tv-row__card :deep(.video-card) {
   transition: transform 0.15s;

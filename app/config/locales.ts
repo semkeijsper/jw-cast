@@ -21,6 +21,8 @@ const jwTexts = {
   btnPrevious: 'Previous',
   btnResume: 'Resume',
   btnSearchFilterAudio: 'Audio',
+  btnSkipBack: 'Back 5 seconds',
+  btnSkipForward: 'Forward 15 seconds',
   btnUnmute: 'Unmute',
   hdgVideos: 'Videos',
   hdrComingUpNext: 'Coming Up Next',

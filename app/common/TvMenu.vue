@@ -14,7 +14,13 @@
       <h2 class="tv-menu__title">{{ title }}</h2>
       <!-- Left and right go from letter to letter -->
       <div v-if="hasLetters" class="tv-menu__letters">
-        <v-icon :icon="mdiMenuLeft" />A–Z<v-icon :icon="mdiMenuRight" />
+        <button :aria-label="languageStore.t('btnPrevious')" tabindex="-1" type="button" @click="jump(-1)">
+          <v-icon :icon="mdiMenuLeft" />
+        </button>
+        A–Z
+        <button :aria-label="languageStore.t('btnNext')" tabindex="-1" type="button" @click="jump(1)">
+          <v-icon :icon="mdiMenuRight" />
+        </button>
       </div>
 
       <div v-if="item" ref="list" class="tv-menu__list" role="listbox">
@@ -125,13 +131,21 @@ function focusChosen() {
 }
 watch(open, focusChosen, { flush: 'post' });
 
+function nextLetter(from: number, direction: number) {
+  const titles = item.value!.options!.map(option => option.title);
+  return list.value!.children[nextInitial(titles, from, direction)] as HTMLElement;
+}
 function onKeydown({ key, target }: KeyboardEvent) {
   const direction = { ArrowLeft: -1, ArrowRight: 1 }[key];
   if (direction && hasLetters.value) {
-    const buttons = [...list.value!.children] as HTMLElement[];
-    const titles = item.value!.options!.map(option => option.title);
-    focus(buttons[nextInitial(titles, buttons.indexOf(target as HTMLElement), direction)]);
+    focus(nextLetter([...list.value!.children].indexOf(target as HTMLElement), direction));
   }
+}
+// With a pointer the next letter goes to the top of the list
+function jump(direction: number) {
+  const { top } = list.value!.getBoundingClientRect();
+  const first = [...list.value!.children].findIndex(option => option.getBoundingClientRect().bottom > top + 10);
+  nextLetter(first, direction).scrollIntoView();
 }
 </script>
 
@@ -165,7 +179,15 @@ function onKeydown({ key, target }: KeyboardEvent) {
   position: absolute;
   top: calc(5vh + 0.5rem);
   right: 2vw;
-  opacity: 0.7;
+}
+.tv-menu__letters button {
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+.tv-menu__letters button:hover {
+  background: rgba(var(--v-theme-on-surface), 0.2);
 }
 .tv-menu__list {
   flex: 1;

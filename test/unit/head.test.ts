@@ -70,4 +70,15 @@ describe('?compat', () => {
       '',
     ]);
   });
+
+  it('shows what the remote sent last', () => {
+    const { box, listeners, run } = page('?compat');
+    run('innerWidth = 1536; innerHeight = 750');
+    run(script);
+    for (let x = 1; x < 9; x++) {
+      listeners.mousemove!({ clientX: x, clientY: 5 });
+    }
+    listeners.keydown!({ key: 'Enter', keyCode: 13 });
+    expect(box.textContent).toMatch(/^1536x750 mousemove 2,5 \| .* \| mousemove 8,5 \| keydown Enter\/13$/);
+  });
 });
