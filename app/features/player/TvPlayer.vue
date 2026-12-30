@@ -16,7 +16,7 @@
       tabindex="-1"
       @click="onClick"
       @keydown="onKeydown"
-      @mousemove="wake"
+      @mousemove="onMove"
     >
       <video
         v-if="open && file && !broken"
@@ -95,9 +95,18 @@
 
             <v-btn :prepend-icon="mdiCog" @click="menu = ''">{{ languageStore.t('lblSettings') }}</v-btn>
 
+            <!-- For a pointer, which has no arrow keys to seek with -->
+            <v-btn
+              :aria-label="languageStore.t('btnSkipBack')"
+              class="tv-controls__end"
+              :icon="mdiRewind5"
+              @click="seekTo(position - 5, 400)"
+            />
+
+            <v-btn :aria-label="languageStore.t('btnSkipForward')" :icon="mdiFastForward15" @click="seekTo(position + 15, 400)" />
+
             <v-btn
               :aria-label="languageStore.t('btnPlayFromBeginning')"
-              class="tv-controls__end"
               :disabled="!duration"
               :icon="mdiRestart"
               @click="restart"
@@ -121,7 +130,7 @@
 <script setup lang="ts">
 import type { TvMenuItem } from '~/common/tvMenu';
 import type { Video } from '~/common/types';
-import { mdiCog, mdiPause, mdiPlay, mdiQualityHigh, mdiRestart, mdiSkipNext, mdiSpeedometer } from '@mdi/js';
+import { mdiCog, mdiFastForward15, mdiPause, mdiPlay, mdiQualityHigh, mdiRestart, mdiRewind5, mdiSkipNext, mdiSpeedometer } from '@mdi/js';
 
 /** `next` is what plays after this video */
 const props = defineProps<{ next?: Video }>();
@@ -380,6 +389,15 @@ function wake() {
     }
   }, 4000);
 }
+// The browser also reports a move when the controls hide under a pointer that stands still
+let pointer = '';
+function onMove({ screenX, screenY }: MouseEvent) {
+  const now = `${screenX} ${screenY}`;
+  if (now !== pointer) {
+    pointer = now;
+    wake();
+  }
+}
 let menuClosed = 0;
 watch(menu, now => {
   wake();
@@ -400,6 +418,7 @@ watch(menu, now => {
 
 function onClick(event: MouseEvent) {
   fillScreen();
+  wake();
   if (!(event.target as HTMLElement).closest('.tv-controls__bar, .tv-next, .v-alert')) {
     togglePlay();
   }
@@ -599,10 +618,20 @@ onBeforeUnmount(() => {
   font-size: 1.1rem;
 }
 .tv-seek {
+  position: relative;
   height: 0.6rem;
   margin: 0.6rem 0 1.4rem;
   border-radius: 0.3rem;
   background: rgba(255, 255, 255, 0.3);
+}
+/* Easier to hit with a pointer */
+.tv-seek::before {
+  position: absolute;
+  top: -1.2rem;
+  right: 0;
+  bottom: -1.2rem;
+  left: 0;
+  content: '';
 }
 .tv-seek__done {
   height: 100%;

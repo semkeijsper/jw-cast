@@ -207,33 +207,87 @@ describe('TV mode', async() => {
   });
 
   it('works with a pointer that the arrow keys move, as on a Samsung', async() => {
-    page = await createPage(undefined, { locale: 'nl-NL', userAgent: SAMSUNG, viewport: { width: 1920, height: 1080 } });
+    page = await createPage(undefined, { locale: 'nl-NL', userAgent: SAMSUNG, viewport: { width: 1536, height: 750 } });
     await page.goto(url('/'));
-    await page.waitForFunction(() => document.activeElement?.matches('.video-card'));
-    const move = async(x: number, y: number) => {
-      await page.mouse.move(x, y, { steps: 3 });
-      await page.waitForTimeout(250);
+    await page.waitForFunction(() => document.querySelectorAll('.tv-row').length > 2);
+    const pointedAt = () => page.evaluate(() => document.activeElement!.matches(':hover'));
+    const center = async(selector: string, index: number) => {
+      const { x, y, width, height } = (await page.locator(selector).nth(index).boundingBox())!;
+      return [x + width / 2, y + height / 2] as const;
     };
-    await move(900, 100);
-    const first = await focused();
-    await move(940, 100);
-    expect(await focused()).not.toBe(first);
-    await move(900, 100);
-    expect(await focused()).toBe(first);
+
+    // Two rows fit below the bar of the browser, and what the pointer is at has the focus
+    const second = await center('.tv-row:nth-of-type(2) .video-card', 1);
+    expect(second[1]).toBeLessThan(750);
+    await page.mouse.move(700, 5);
+    await page.mouse.move(...second, { steps: 12 });
+    expect(await pointedAt()).toBe(true);
+    const row = () => page.evaluate(() => document.querySelectorAll('.tv-row__cards')[1]!.scrollLeft);
+    expect(await row()).toBe(0);
+
+    // At an edge the row goes on by itself, and stops when the pointer leaves
+    await page.mouse.move(1535, second[1], { steps: 12 });
+    await expect.poll(row, { timeout: 5000 }).toBeGreaterThan(800);
+    await page.mouse.move(700, second[1], { steps: 12 });
+    const stopped = await row();
+    await page.waitForTimeout(400);
+    expect(await row()).toBe(stopped);
+    expect(await pointedAt()).toBe(true);
+    const down = () => page.evaluate(() => document.querySelector('.tv-rows')!.scrollTop);
+    await page.mouse.move(700, 749, { steps: 12 });
+    await expect.poll(down, { timeout: 5000 }).toBeGreaterThan(300);
 
     // Back in a menu stays on the site, also on the first page of a visit
-    await move(900, 60);
-    await move(940, 60);
-    await page.mouse.click(940, 60);
+    await page.mouse.move(...await center('.tv-bar button', 1), { steps: 12 });
+    expect(await focused()).toBe(names.lblSettings);
+    await page.mouse.down();
+    await page.mouse.up();
     await menu().waitFor();
     await page.goBack();
     await menu().waitFor({ state: 'detached' });
     expect(path()).toBe(`/tv/${SITE_LOCALE}`);
 
-    await move(940, 100);
-    await page.mouse.click(940, 100);
+    // The arrows beside the letters leave the focus in the list, for a remote that also has keys
+    await page.getByRole('button', { name: names.lblSettings }).click();
+    await menu().getByRole('button', { name: names.lblSubtitles }).click();
+    const letters = page.locator('.tv-menu__letters button');
+    await letters.last().click();
+    expect(await page.evaluate(() => !!document.activeElement!.closest('.tv-menu__list'))).toBe(true);
+    await page.goBack();
+    await letters.first().waitFor({ state: 'detached' });
+    await page.goBack();
+    await menu().waitFor({ state: 'detached' });
+
+    // OK works on what the pointer already was at when the page opened
+    await page.mouse.move(...second);
+    await page.reload();
+    await page.waitForFunction(() => document.activeElement?.matches('.video-card'));
+    const lank = await page.evaluate(([x, y]) =>
+      document.elementFromPoint(x, y)!.closest('a')!.getAttribute('href')!.split('/').at(-1)!, second);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForURL(address => address.pathname.endsWith(lank));
     await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 });
     expect(await player()).toMatchObject({ plays: true, fullscreen: true });
+
+    // The controls hide under a pointer that stands still, and come back when it moves
+    const idle = page.locator('.tv-screen--idle');
+    await idle.waitFor();
+    await page.waitForTimeout(500);
+    expect(await idle.count()).toBe(1);
+    await page.mouse.move(second[0] + 30, second[1]);
+    await idle.waitFor({ state: 'detached' });
+    const { time } = await player();
+    await page.locator('.tv-controls__buttons').getByRole('button', { name: names.btnSkipForward }).click();
+    await page.waitForFunction(from => document.querySelector('video')!.currentTime > from + 13, time);
+    // The controls stay for as long as somebody presses a button
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(1700);
+      await page.mouse.down();
+      await page.mouse.up();
+    }
+    expect(await idle.count()).toBe(0);
+    expect((await player()).plays).toBe(true);
   });
 
   it('goes on where a video stopped, also in a later visit', async() => {

@@ -49,12 +49,8 @@ const next = computed(() => nextVideo(catalog.value, String(route.params.videoId
 
 const topDialog = () => [...document.querySelectorAll('.v-dialog.v-overlay--active')].at(-1);
 
-const isSamsung = /tizen/i.test(navigator.userAgent);
-if (isSamsung) {
-  // The keyboard on the screen may need a real click on the field
-  useSamsungRemote(() => !!topDialog()?.matches('.search'));
-}
-useHead({ htmlAttrs: { class: isSamsung ? 'tv tv--samsung' : 'tv' } });
+useTvPointer();
+useHead({ htmlAttrs: { class: 'tv' } });
 
 // Something always has the focus, so that the first press on the remote does something
 function focusFirst() {
@@ -104,14 +100,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
 .tv {
   overflow: hidden;
   font-size: max(10px, 1.15vw);
-}
-.tv--samsung:not(.tv--edge),
-.tv--samsung:not(.tv--edge) * {
-  cursor: none !important;
-}
-.tv--samsung .search,
-.tv--samsung .search * {
-  cursor: auto !important;
 }
 .tv ::-webkit-scrollbar {
   display: none;
